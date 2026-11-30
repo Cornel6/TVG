@@ -1,3 +1,4 @@
 {
-    "workbench.editor.experimental.emptyEditorHintActions": true
+    "workbench.editor.experimental.emptyEditorHintActions": true,
+    "git.alwaysShowStagedChangesResourceGroup": true
 }
