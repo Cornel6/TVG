@@ -8,6 +8,11 @@ android {
     namespace = "de.tvg.teamwahl"
     compileSdk = 35
 
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
     defaultConfig {
         applicationId = "de.tvg.teamwahl"
         minSdk = 23

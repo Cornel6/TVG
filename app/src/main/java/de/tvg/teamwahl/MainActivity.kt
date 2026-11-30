@@ -86,9 +86,16 @@ private fun TeamwahlApp(database: TeamDatabase, preferences: android.content.Sha
             onSave = { count, entries, pin ->
                 try {
                     require(count == entries.size) { "Die eingegebene Kadergröße stimmt nicht." }
-                    database.saveInitialRoster(entries.map {
-                        Athlete(0, it.name, it.speed, it.intelligence, it.effort)
-                    })
+                    val roster = entries.map { input ->
+                        val speed = input.speed.toIntOrNull()
+                            ?: throw IllegalArgumentException("Ungültiger Schnelligkeitswert.")
+                        val intelligence = input.intelligence.toIntOrNull()
+                            ?: throw IllegalArgumentException("Ungültiger Spielintelligenzwert.")
+                        val effort = input.effort.toIntOrNull()
+                            ?: throw IllegalArgumentException("Ungültiger Einsatzwert.")
+                        Athlete(0, input.name, speed, intelligence, effort)
+                    }
+                    database.saveInitialRoster(roster)
                     if (pinHash == null) {
                         val newHash = hashPin(pin)
                         preferences.edit().putString(PIN_KEY, newHash).apply()
