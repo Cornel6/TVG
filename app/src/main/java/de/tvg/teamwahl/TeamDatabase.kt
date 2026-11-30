@@ -10,7 +10,8 @@ data class Athlete(
     val name: String,
     val speed: Int,
     val intelligence: Int,
-    val effort: Int
+    val effort: Int,
+    val configured: Boolean = true
 )
 
 data class Training(
@@ -19,7 +20,7 @@ data class Training(
     val createdAt: Long
 )
 
-class TeamDatabase(context: Context) : SQLiteOpenHelper(context, "teamwahl.db", null, 1) {
+class TeamDatabase(context: Context) : SQLiteOpenHelper(context, "teamwahl.db", null, 2) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -31,7 +32,8 @@ class TeamDatabase(context: Context) : SQLiteOpenHelper(context, "teamwahl.db", 
                 name TEXT NOT NULL,
                 speed INTEGER NOT NULL CHECK(speed BETWEEN 0 AND 100),
                 intelligence INTEGER NOT NULL CHECK(intelligence BETWEEN 0 AND 100),
-                effort INTEGER NOT NULL CHECK(effort BETWEEN 0 AND 100)
+                effort INTEGER NOT NULL CHECK(effort BETWEEN 0 AND 100),
+                configured INTEGER NOT NULL DEFAULT 1 CHECK(configured IN (0, 1))
             )"""
         )
         db.execSQL(
@@ -67,10 +69,14 @@ class TeamDatabase(context: Context) : SQLiteOpenHelper(context, "teamwahl.db", 
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE athletes ADD COLUMN configured INTEGER NOT NULL DEFAULT 1")
+        }
+    }
 
     fun athletes(): List<Athlete> = readableDatabase.rawQuery(
-        "SELECT id, name, speed, intelligence, effort FROM athletes ORDER BY name COLLATE NOCASE",
+        "SELECT id, name, speed, intelligence, effort, configured FROM athletes ORDER BY name COLLATE NOCASE",
         null
     ).use { cursor ->
         buildList {
@@ -81,7 +87,8 @@ class TeamDatabase(context: Context) : SQLiteOpenHelper(context, "teamwahl.db", 
                         name = cursor.getString(1),
                         speed = cursor.getInt(2),
                         intelligence = cursor.getInt(3),
-                        effort = cursor.getInt(4)
+                        effort = cursor.getInt(4),
+                        configured = cursor.getInt(5) == 1
                     )
                 )
             }
@@ -98,6 +105,7 @@ class TeamDatabase(context: Context) : SQLiteOpenHelper(context, "teamwahl.db", 
             put("speed", athlete.speed)
             put("intelligence", athlete.intelligence)
             put("effort", athlete.effort)
+            put("configured", 1)
         }
         if (athlete.id == 0L) {
             writableDatabase.insertOrThrow("athletes", null, values)
@@ -126,6 +134,7 @@ class TeamDatabase(context: Context) : SQLiteOpenHelper(context, "teamwahl.db", 
                         put("speed", athlete.speed)
                         put("intelligence", athlete.intelligence)
                         put("effort", athlete.effort)
+                        put("configured", 0)
                     }
                 )
             }
@@ -138,6 +147,7 @@ class TeamDatabase(context: Context) : SQLiteOpenHelper(context, "teamwahl.db", 
     fun createTraining(name: String, present: Set<Long>, leaderIds: Set<Long>) {
         require(name.isNotBlank()) { "Gib einen Namen für das Training ein." }
         require(present.isNotEmpty()) { "Wähle mindestens einen anwesenden Spieler." }
+        require(athletes().all { it.configured }) { "Bitte vervollständige zuerst alle Spielerprofile." }
         require(leaderIds.isNotEmpty() && present.containsAll(leaderIds)) {
             "Wähle Teamleader aus den anwesenden Spielern."
         }

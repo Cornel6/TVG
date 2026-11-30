@@ -49,6 +49,11 @@ import javax.crypto.spec.PBEKeySpec
 private const val PREFERENCES = "teamwahl_settings"
 private const val PIN_KEY = "admin_pin"
 
+private enum class AppRole {
+    ADMIN,
+    TEAMLEADER
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,7 +75,7 @@ private fun TeamwahlApp(database: TeamDatabase, preferences: android.content.Sha
     var athletes by remember(refresh) { mutableStateOf(database.athletes()) }
     var trainings by remember(refresh) { mutableStateOf(database.trainings()) }
     var pinHash by remember { mutableStateOf(preferences.getString(PIN_KEY, null)) }
-    var adminOpen by remember { mutableStateOf(false) }
+    var role by remember { mutableStateOf<AppRole?>(null) }
     var showPinDialog by remember { mutableStateOf(false) }
     var selectedTrainingId by remember { mutableStateOf<Long?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -80,20 +85,14 @@ private fun TeamwahlApp(database: TeamDatabase, preferences: android.content.Sha
         error = null
     }
 
-    if (athletes.isEmpty()) {
+    if (role == AppRole.ADMIN && athletes.isEmpty()) {
         FirstSetupScreen(
             pinAlreadySet = pinHash != null,
-            onSave = { count, entries, pin ->
+            onSave = { count, pin ->
                 try {
-                    require(count == entries.size) { "Die eingegebene Kadergröße stimmt nicht." }
-                    val roster = entries.map { input ->
-                        val speed = input.speed.toIntOrNull()
-                            ?: throw IllegalArgumentException("Ungültiger Schnelligkeitswert.")
-                        val intelligence = input.intelligence.toIntOrNull()
-                            ?: throw IllegalArgumentException("Ungültiger Spielintelligenzwert.")
-                        val effort = input.effort.toIntOrNull()
-                            ?: throw IllegalArgumentException("Ungültiger Einsatzwert.")
-                        Athlete(0, input.name, speed, intelligence, effort)
+                    require(count in 1..200) { "Die Kadergröße muss zwischen 1 und 200 liegen." }
+                    val roster = List(count) { index ->
+                        Athlete(0, "Spieler ${index + 1}", 0, 0, 0, configured = false)
                     }
                     database.saveInitialRoster(roster)
                     if (pinHash == null) {
@@ -114,7 +113,10 @@ private fun TeamwahlApp(database: TeamDatabase, preferences: android.content.Sha
     if (showPinDialog) {
         PinDialog(
             firstUse = pinHash == null,
-            onDismiss = { showPinDialog = false },
+            onDismiss = {
+                showPinDialog = false
+                role = null
+            },
             onAccepted = { pin ->
                 val savedHash = pinHash
                 if (savedHash == null) {
@@ -124,12 +126,10 @@ private fun TeamwahlApp(database: TeamDatabase, preferences: android.content.Sha
                         val newHash = hashPin(pin)
                         preferences.edit().putString(PIN_KEY, newHash).apply()
                         pinHash = newHash
-                        adminOpen = true
                         showPinDialog = false
                         error = null
                     }
                 } else if (verifyPin(pin, savedHash)) {
-                    adminOpen = true
                     showPinDialog = false
                     error = null
                 } else {
@@ -142,50 +142,47 @@ private fun TeamwahlApp(database: TeamDatabase, preferences: android.content.Sha
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Teamwahl", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Vereinskader und Trainingsauswahl", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = {
-                adminOpen = false
-                selectedTrainingId = null
-            }) { Text("Trainingsauswahl") }
-            Button(onClick = {
-                if (adminOpen) adminOpen = false
-                else {
+        when (role) {
+            null -> RoleSelectionScreen(
+                onAdmin = {
                     error = null
-                    showPinDialog = true
+                    role = AppRole.ADMIN
+                    if (athletes.isNotEmpty()) showPinDialog = true
+                },
+                onTeamleader = {
+                    error = null
+                    selectedTrainingId = null
+                    role = AppRole.TEAMLEADER
                 }
-            }) { Text(if (adminOpen) "Zurück zur Auswahl" else "Vereinsverwaltung") }
-        }
-        Spacer(Modifier.height(12.dp))
-
-        if (adminOpen) {
-            ClubAdminScreen(
-                database = database,
-                athletes = athletes,
-                trainings = trainings,
-                onChanged = ::reload,
-                onError = { error = it }
             )
-        } else {
-            val trainingId = selectedTrainingId
-            if (trainingId == null) {
-                TrainingListScreen(
-                    trainings = trainings,
-                    onSelect = { selectedTrainingId = it },
-                    onAdmin = {
-                        error = null
-                        showPinDialog = true
-                    }
-                )
-            } else {
-                DraftScreen(
+            AppRole.ADMIN -> {
+                RoleHeader("Admin", onBack = { role = null })
+                ClubAdminScreen(
                     database = database,
-                    trainingId = trainingId,
-                    onBack = { selectedTrainingId = null },
+                    athletes = athletes,
+                    trainings = trainings,
                     onChanged = ::reload,
                     onError = { error = it }
                 )
+            }
+            AppRole.TEAMLEADER -> {
+                RoleHeader("Teamleader", onBack = { role = null })
+                val trainingId = selectedTrainingId
+                if (trainingId == null) {
+                    TrainingListScreen(
+                        trainings = trainings,
+                        onSelect = { selectedTrainingId = it }
+                    )
+                } else {
+                    DraftScreen(
+                        database = database,
+                        trainingId = trainingId,
+                        onBack = { selectedTrainingId = null },
+                        onChanged = ::reload,
+                        onError = { error = it }
+                    )
+                }
             }
         }
         error?.let {
@@ -195,29 +192,51 @@ private fun TeamwahlApp(database: TeamDatabase, preferences: android.content.Sha
     }
 }
 
-private data class AthleteInput(
-    val name: String = "",
-    val speed: String = "",
-    val intelligence: String = "",
-    val effort: String = ""
-)
+@Composable
+private fun RoleSelectionScreen(onAdmin: () -> Unit, onTeamleader: () -> Unit) {
+    Text("Wie möchtest du die App nutzen?", style = MaterialTheme.typography.titleLarge)
+    Spacer(Modifier.height(12.dp))
+    Button(onClick = onAdmin, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Text("Admin", fontWeight = FontWeight.Bold)
+            Text("Spielerprofile bearbeiten und Trainings vorbereiten")
+        }
+    }
+    Button(onClick = onTeamleader, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column {
+            Text("Teamleader", fontWeight = FontWeight.Bold)
+            Text("Anonyme Spieler auswählen und Teams zusammenstellen")
+        }
+    }
+}
+
+@Composable
+private fun RoleHeader(roleName: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(roleName, style = MaterialTheme.typography.titleMedium)
+        TextButton(onClick = onBack) { Text("Rolle wechseln") }
+    }
+    Spacer(Modifier.height(8.dp))
+}
 
 @Composable
 private fun FirstSetupScreen(
     pinAlreadySet: Boolean,
-    onSave: (Int, List<AthleteInput>, String) -> Unit,
+    onSave: (Int, String) -> Unit,
     error: String?
 ) {
     var countText by remember { mutableStateOf("") }
     var count by remember { mutableIntStateOf(0) }
-    var entries by remember { mutableStateOf(emptyList<AthleteInput>()) }
     var pin by remember { mutableStateOf("") }
     var pinAgain by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Verein einrichten", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Lege zuerst die Größe eures Vereins-Kaders fest. Die Teamleader werden später je Training aus den Anwesenden gewählt.")
+        Text("Lege zuerst die Größe eures Vereins-Kaders und deine Admin-PIN fest.")
         if (count == 0) {
             Spacer(Modifier.height(16.dp))
             OutlinedTextField(
@@ -233,46 +252,13 @@ private fun FirstSetupScreen(
                     if (parsed == null || parsed !in 1..200) localError = "Gib eine Anzahl von 1 bis 200 ein."
                     else {
                         count = parsed
-                        entries = List(parsed) { AthleteInput() }
                         localError = null
                     }
                 },
                 modifier = Modifier.padding(top = 8.dp)
-            ) { Text("Weiter: Spielerprofile") }
+            ) { Text("Weiter") }
         } else {
-            Text("$count Spielerprofile", style = MaterialTheme.typography.titleMedium)
-            Text("Trage Name und Bewertungen ein. Alle drei Werte müssen zwischen 0 und 100 liegen.")
-            LazyColumn(
-                modifier = Modifier.weight(1f).padding(top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(entries.indices.toList()) { index ->
-                    val item = entries[index]
-                    Card {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Spieler ${index + 1}", fontWeight = FontWeight.SemiBold)
-                            OutlinedTextField(
-                                value = item.name,
-                                onValueChange = { entries = entries.updated(index, item.copy(name = it)) },
-                                label = { Text("Name") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                NumberInput("Schnelligkeit", item.speed, Modifier.weight(1f)) {
-                                    entries = entries.updated(index, item.copy(speed = it))
-                                }
-                                NumberInput("Spielintelligenz", item.intelligence, Modifier.weight(1f)) {
-                                    entries = entries.updated(index, item.copy(intelligence = it))
-                                }
-                                NumberInput("Einsatz", item.effort, Modifier.weight(1f)) {
-                                    entries = entries.updated(index, item.copy(effort = it))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            Text("Es werden $count leere Spielerprofile angelegt. Namen und Werte bearbeitest du danach einzeln in der Kaderverwaltung.")
             if (!pinAlreadySet) {
                 OutlinedTextField(
                     value = pin,
@@ -295,30 +281,18 @@ private fun FirstSetupScreen(
             }
             Button(
                 onClick = {
-                    val valuesValid = entries.all {
-                        it.name.isNotBlank() &&
-                            it.speed.toIntOrNull()?.let { value -> value in 0..100 } == true &&
-                            it.intelligence.toIntOrNull()?.let { value -> value in 0..100 } == true &&
-                            it.effort.toIntOrNull()?.let { value -> value in 0..100 } == true
-                    }
                     when {
-                        !valuesValid -> localError = "Bitte bei jedem Spieler Name und drei Werte von 0 bis 100 eintragen."
                         !pinAlreadySet && pin.length < 4 -> localError = "Die Admin-PIN muss mindestens 4 Ziffern haben."
                         !pinAlreadySet && pin != pinAgain -> localError = "Die Admin-PINs stimmen nicht überein."
                         else -> {
                             localError = null
-                            onSave(
-                                count,
-                                entries.map {
-                                    AthleteInput(it.name.trim(), it.speed, it.intelligence, it.effort)
-                                },
-                                pin
-                            )
+                            onSave(count, pin)
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-            ) { Text("Vereinskader speichern") }
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+            ) { Text("Kader anlegen und Spieler bearbeiten") }
+            TextButton(onClick = { count = 0; localError = null }) { Text("Zurück zur Kadergröße") }
         }
         (localError ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
@@ -332,7 +306,7 @@ private fun ClubAdminScreen(
     onChanged: () -> Unit,
     onError: (String) -> Unit
 ) {
-    var page by remember { mutableStateOf("home") }
+    var page by remember { mutableStateOf("roster") }
     var editing by remember { mutableStateOf<Athlete?>(null) }
 
     Column(Modifier.fillMaxSize()) {
@@ -363,7 +337,11 @@ private fun ClubAdminScreen(
                         }) {
                             Column(Modifier.padding(12.dp)) {
                                 Text(athlete.name, fontWeight = FontWeight.SemiBold)
-                                Text("Schnelligkeit ${athlete.speed} · Spielintelligenz ${athlete.intelligence} · Einsatz ${athlete.effort}")
+                                if (athlete.configured) {
+                                    Text("Schnelligkeit ${athlete.speed} · Spielintelligenz ${athlete.intelligence} · Einsatz ${athlete.effort}")
+                                } else {
+                                    Text("Profil noch anpassen: antippen und Namen sowie Werte eintragen.", color = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
@@ -484,8 +462,16 @@ private fun ColumnScope.TrainingAdminScreen(
 
     Column(Modifier.fillMaxSize()) {
         Text("Trainings", style = MaterialTheme.typography.titleLarge)
-        Button(onClick = { showSetup = true }, modifier = Modifier.padding(vertical = 8.dp)) {
+        val incompleteProfiles = athletes.count { !it.configured }
+        Button(
+            onClick = { showSetup = true },
+            enabled = incompleteProfiles == 0,
+            modifier = Modifier.padding(vertical = 8.dp)
+        ) {
             Text("Training vorbereiten")
+        }
+        if (incompleteProfiles > 0) {
+            Text("Passe zuerst alle $incompleteProfiles Spielerprofile im Kader an.")
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(trainings, key = { it.id }) { training ->
@@ -605,13 +591,11 @@ private fun TrainingSetupDialog(
 @Composable
 private fun ColumnScope.TrainingListScreen(
     trainings: List<Training>,
-    onSelect: (Long) -> Unit,
-    onAdmin: () -> Unit
+    onSelect: (Long) -> Unit
 ) {
     Text("Trainingsauswahl", style = MaterialTheme.typography.titleLarge)
     if (trainings.isEmpty()) {
-        Text("Noch kein Training vorbereitet. Die Vereinsverwaltung kann ein Training anlegen.")
-        OutlinedButton(onClick = onAdmin, modifier = Modifier.padding(top = 8.dp)) { Text("Vereinsverwaltung öffnen") }
+        Text("Noch kein Training vorbereitet. Bitte den Admin, ein Training anzulegen.")
     } else {
         Text("Wähle das Training, an dem du jetzt deine Teamauswahl triffst.")
         LazyColumn(
@@ -767,9 +751,6 @@ private fun CheckRow(label: String, checked: Boolean, onCheckedChange: (Boolean)
         Checkbox(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
-
-private fun List<AthleteInput>.updated(index: Int, value: AthleteInput): List<AthleteInput> =
-    toMutableList().also { it[index] = value }
 
 private fun dateText(timestamp: Long): String =
     java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(timestamp))
