@@ -662,6 +662,10 @@ insert into public.athletes (name) values
 on conflict (name) do nothing;
 
 insert into public.trainings (name, training_date) values
+    ('Training Mittwoch · 18.11.2026', date '2026-11-18'),
+    ('Training Freitag · 20.11.2026', date '2026-11-20'),
+    ('Training Mittwoch · 25.11.2026', date '2026-11-25'),
+    ('Training Freitag · 27.11.2026', date '2026-11-27'),
     ('Training Mittwoch · 02.12.2026', date '2026-12-02'),
     ('Training Freitag · 04.12.2026', date '2026-12-04'),
     ('Training Mittwoch · 09.12.2026', date '2026-12-09'),

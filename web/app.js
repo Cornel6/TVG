@@ -32,8 +32,7 @@
     performanceStartIndex: 0,
     performanceEndIndex: null,
     performanceAthleteId: null,
-    entryTrainingId: null,
-    entryDisciplineId: null
+    entryTrainingId: null
   };
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -70,6 +69,29 @@
       month: "2-digit",
       year: "numeric"
     }).format(new Date(year, month - 1, day));
+  }
+
+  function localDateKey(date = new Date()) {
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0")
+    ].join("-");
+  }
+
+  function trainingDateStatus(training) {
+    const today = localDateKey();
+    if (training.training_date < today) return "past";
+    if (training.training_date > today) return "future";
+    return "today";
+  }
+
+  function trainingStatusBadge(training, isNext = false) {
+    const status = trainingDateStatus(training);
+    const label = isNext
+      ? status === "today" ? "Heute" : "Nächstes Training"
+      : status === "past" ? "Vergangen" : status === "today" ? "Heute" : "Zukünftig";
+    return `<span class="training-status ${status}">${label}</span>`;
   }
 
   function trainingLabel(training) {
@@ -149,7 +171,7 @@
     app.innerHTML = `
       ${displayNotice()}
       <section class="hero">
-        <p class="eyebrow">TV Güttingen · Teamwahl</p>
+        <p class="eyebrow">TV Güttingen</p>
         <h1>Einmal verbinden</h1>
         <p>Die Vereinsdaten werden gemeinsam in Supabase gespeichert. Trage hier die Projekt-URL und den öffentlichen anon/publishable Key ein.</p>
       </section>
@@ -170,42 +192,30 @@
   }
 
   function renderHome() {
-    const upcoming = [...state.trainings]
-      .sort((a, b) => a.training_date.localeCompare(b.training_date))
-      .slice(0, 4);
     app.innerHTML = `
       ${displayNotice()}
       <section class="hero">
-        <p class="eyebrow">TV Güttingen</p>
-        <h1>Zusammen trainieren.<br>Fair Teams bilden.</h1>
-        <p>Trainings verwalten, Teams wählen und Spielergebnisse mit Punktestand pro Training festhalten.</p>
+        <h1>TV Güttingen</h1>
+        <p>Zusammen trainieren</p>
       </section>
       <div class="grid">
-        <button class="role-card" type="button" data-action="open-sportler">
-          <strong>Als Sportler weiter</strong>
-          <span>Training öffnen, Draft verfolgen und Teams sowie Resultate ansehen.</span>
-        </button>
         <button class="role-card" type="button" data-action="open-admin">
-          <strong>Verwaltung</strong>
-          <span>Trainings, Anwesenheit, Teams und Resultate verwalten. Fähigkeiten sind Admin-Sache.</span>
+          <strong>Als Admin weiter</strong>
+          <span>Fähigkeiten der Sportler bearbeiten.</span>
         </button>
-        <button class="role-card" type="button" data-action="open-performance" data-tab="hof">
-          <strong>Hall of Fame</strong>
-          <span>Vereinsrekorde und ihre Legacy ansehen.</span>
+        <button class="role-card" type="button" data-action="open-attendance">
+          <strong>Anwesenheit</strong>
+          <span>Für jedes Training eintragen, wer anwesend war oder sein wird.</span>
+        </button>
+        <button class="role-card" type="button" data-action="open-teams">
+          <strong>Teams erstellen</strong>
+          <span>Teams anhand der Anwesenheit bilden und die Teammaster auswählen.</span>
         </button>
         <button class="role-card" type="button" data-action="open-performance" data-tab="values">
           <strong>Trainingswerte</strong>
-          <span>Bestwerte aller Sportler vergleichen und mit dem Rekord abgleichen.</span>
+          <span>Trainingswerte erfassen und Ranglisten sowie Verläufe ansehen.</span>
         </button>
-      </div>
-      <section>
-        <div class="section-heading"><h2>Nächste Trainings</h2></div>
-        ${upcoming.length ? `<div class="training-list">${upcoming.map((training) => `
-          <div class="training-row">
-            <div><strong>${escapeHtml(training.name)}</strong><p>${escapeHtml(trainingLabel(training))}</p></div>
-            <button class="button-secondary small-button" type="button" data-action="open-sportler-training" data-id="${training.id}">Öffnen</button>
-          </div>`).join("")}</div>` : `<p class="muted">Noch keine Trainings angelegt.</p>`}
-      </section>`;
+      </div>`;
   }
 
   function renderLogin() {
@@ -226,37 +236,24 @@
   }
 
   function renderAdmin() {
-    const tabs = [
-      ["roster", "Kader"],
-      ["trainings", "Trainings"],
-      ["scores", "Punktekonto"]
-    ];
+    if (!state.isAdmin) return renderLogin();
     app.innerHTML = `
       ${displayNotice()}
       <div class="section-heading">
-        <div><p class="eyebrow">Verwaltung</p><h1>Trainingsverwaltung</h1></div>
+        <div><p class="eyebrow">Admin</p><h1>Fähigkeiten der Sportler</h1></div>
         <button class="button-secondary" type="button" data-action="home">Startseite</button>
       </div>
-      <nav class="tabs" aria-label="Verwaltungsbereiche">
-        ${tabs.map(([id, label]) => `<button class="button-secondary tab ${state.adminTab === id ? "active" : ""}" type="button" data-action="admin-tab" data-tab="${id}">${label}</button>`).join("")}
-      </nav>
-      ${state.adminTab === "roster" ? renderRoster() : ""}
-      ${state.adminTab === "trainings" ? renderAdminTrainings() : ""}
-      ${state.adminTab === "scores" ? renderScoreboard() : ""}`;
+      ${renderRoster()}`;
   }
 
   function renderRoster() {
     const athletes = [...state.athletes].sort((a, b) => a.name.localeCompare(b.name, "de"));
-    const editing = state.editingAthleteId === "new"
-      ? { id: "", name: "", speed: 50, intelligence: 50, effort: 50, active: true }
-      : athletes.find((athlete) => athlete.id === state.editingAthleteId);
+    const editing = athletes.find((athlete) => athlete.id === state.editingAthleteId);
     return `
       <section class="panel">
         <div class="section-heading">
-          <div><h2>Sportlerkader</h2><p class="help">Namen und Aktivstatus können alle ändern. Fähigkeiten kann nur der Admin bearbeiten.</p></div>
-          <button class="button" type="button" data-action="new-athlete">Sportler hinzufügen</button>
+          <div><h2>Spielerwerte festlegen</h2><p class="help">Hier kannst du die Fähigkeiten der einzelnen Sportler einstellen.</p></div>
         </div>
-        ${state.isAdmin ? "" : `<p class="help"><button class="link-button" type="button" data-action="admin-login">Als Admin anmelden, um Fähigkeiten zu bearbeiten</button></p>`}
         ${editing ? renderAthleteForm(editing) : ""}
         <div class="athlete-list">${athletes.map((athlete) => `
           <article class="athlete-row">
@@ -265,10 +262,7 @@
               <p>Schnelligkeit ${athlete.speed} · Spielintelligenz ${athlete.intelligence} · Einsatz ${athlete.effort}</p>
             </div>
             <div class="button-row">
-              <button class="button-secondary small-button" type="button" data-action="edit-athlete" data-id="${athlete.id}">Bearbeiten</button>
-              <button class="link-button" type="button" data-action="toggle-athlete" data-id="${athlete.id}" data-active="${athlete.active}">
-                ${athlete.active ? "Deaktivieren" : "Aktivieren"}
-              </button>
+              <button class="button-secondary small-button" type="button" data-action="edit-athlete" data-id="${athlete.id}">Fähigkeiten bearbeiten</button>
             </div>
           </article>`).join("")}</div>
       </section>`;
@@ -279,13 +273,12 @@
       <form id="athlete-form" class="panel">
         <input type="hidden" name="id" value="${escapeHtml(athlete.id)}">
         <div class="form-grid">
-          <label class="field"><span>Name</span><input name="name" required maxlength="100" value="${escapeHtml(athlete.name)}"></label>
+          <label class="field"><span>Name</span><input name="name" required maxlength="100" value="${escapeHtml(athlete.name)}" ${state.isAdmin ? "readonly" : ""}></label>
           ${state.isAdmin ? `
             <label class="field"><span>Schnelligkeit (0–100)</span><input name="speed" type="number" min="0" max="100" required value="${athlete.speed}"></label>
             <label class="field"><span>Spielintelligenz (0–100)</span><input name="intelligence" type="number" min="0" max="100" required value="${athlete.intelligence}"></label>
             <label class="field"><span>Einsatz (0–100)</span><input name="effort" type="number" min="0" max="100" required value="${athlete.effort}"></label>` : ""}
         </div>
-        ${state.isAdmin ? "" : `<p class="help">Die Fähigkeitswerte bleiben unverändert.</p>`}
         <div class="button-row">
           <button class="button" type="submit">Speichern</button>
           <button class="button-secondary" type="button" data-action="cancel-athlete">Abbrechen</button>
@@ -308,8 +301,8 @@
       <section class="panel">
         <h2>Trainingskalender</h2>
         <div class="training-list">${trainings.map((training) => `
-          <div class="training-row">
-            <div><strong>${escapeHtml(training.name)}</strong><p>${escapeHtml(trainingLabel(training))}</p></div>
+          <div class="training-row training-${trainingDateStatus(training)}">
+            <div><strong>${escapeHtml(training.name)}</strong><p>${escapeHtml(trainingLabel(training))} ${trainingStatusBadge(training)}</p></div>
             <button class="button-secondary small-button" type="button" data-action="admin-training" data-id="${training.id}">Verwalten</button>
           </div>`).join("")}</div>
       </section>`;
@@ -354,11 +347,11 @@
           ${latest.status === "played" ? `<button class="button" type="button" data-action="balanced-round" data-id="${training.id}">Neue Runde zufällig ausgleichen</button>` : ""}
         </section>` : `
         <section class="panel">
-          <h3>Teamleader festlegen</h3>
-          <p class="help">Wähle zwei bis vier anwesende Teamleader. Danach wird automatisch im Snake-Draft abwechselnd gepickt.</p>
+          <h3>Teams erstellen</h3>
+          <p class="help">Wähle zwei bis vier anwesende Sportler als Teammaster aus.</p>
           <form id="leaders-form">
             <div class="check-grid">${presentAthletes.map((athlete) => `
-              <label class="check-row"><input type="checkbox" name="leader_ids" value="${athlete.id}">
+              <label class="check-row"><input type="checkbox" name="leader_ids" value="${escapeHtml(athlete.id)}">
               <span>${escapeHtml(athlete.name)}</span></label>`).join("")}</div>
             ${presentAthletes.length < 2 ? `<p class="help">Mindestens zwei aktive Sportler müssen für dieses Training als anwesend markiert sein.</p>` : ""}
             <button class="button" type="submit" ${presentAthletes.length < 2 ? "disabled" : ""}>Draft starten</button>
@@ -382,8 +375,8 @@
         <button class="button-secondary" type="button" data-action="home">Startseite</button>
       </div>
       <div class="training-list">${trainings.map((training) => `
-        <div class="training-row">
-          <div><strong>${escapeHtml(training.name)}</strong><p>${escapeHtml(trainingLabel(training))}</p></div>
+        <div class="training-row training-${trainingDateStatus(training)}">
+          <div><strong>${escapeHtml(training.name)}</strong><p>${escapeHtml(trainingLabel(training))} ${trainingStatusBadge(training)}</p></div>
           <button class="button-secondary small-button" type="button" data-action="open-sportler-training" data-id="${training.id}">Öffnen</button>
         </div>`).join("")}</div>
       <p class="help">Resultate und Sieg-Punkte werden jeweils nur im einzelnen Training angezeigt.</p>`;
@@ -413,6 +406,105 @@
       <section class="panel"><h2>Punktekonto · dieses Training</h2>${scoreboardRows(training.id)}</section>`;
   }
 
+  function renderTrainingChooser(mode) {
+    const isAttendance = mode === "attendance";
+    const title = isAttendance ? "Anwesenheit" : "Teams erstellen";
+    const action = isAttendance ? "open-attendance-training" : "open-team-training";
+    return `
+      ${displayNotice()}
+      <div class="section-heading">
+        <div><p class="eyebrow">TV Güttingen</p><h1>${title}</h1></div>
+        <button class="button-secondary" type="button" data-action="home">Startseite</button>
+      </div>
+      <p class="help">${isAttendance ? "Wähle ein Training und trage ein, wer anwesend war oder sein wird." : "Wähle ein Training. Die Teams werden anhand der dort erfassten Anwesenheit erstellt."}</p>
+      <div class="training-list">${[...state.trainings]
+        .sort((a, b) => a.training_date.localeCompare(b.training_date))
+        .map((training) => `
+          <div class="training-row training-${trainingDateStatus(training)}">
+            <div><strong>${escapeHtml(training.name)}</strong><p>${escapeHtml(dateLabel(training.training_date))} ${trainingStatusBadge(training)}</p></div>
+            <button class="button-secondary small-button" type="button" data-action="${action}" data-id="${escapeHtml(training.id)}">Auswählen</button>
+          </div>`).join("")}</div>`;
+  }
+
+  function renderAttendance() {
+    if (!state.trainingId) return renderTrainingChooser("attendance");
+    const training = trainingById(state.trainingId);
+    if (!training) return `<button class="button-secondary" type="button" data-action="back-attendance">Zurück</button>`;
+    const presentIds = new Set(state.attendance
+      .filter((row) => row.training_id === training.id)
+      .map((row) => row.athlete_id));
+    const athletes = state.athletes
+      .filter((athlete) => athlete.active)
+      .sort((a, b) => a.name.localeCompare(b.name, "de"));
+    const hasRounds = state.rounds.some((round) => round.training_id === training.id);
+    return `
+      ${displayNotice()}
+      <div class="section-heading">
+        <div><p class="eyebrow">${escapeHtml(dateLabel(training.training_date))}</p><h1>${escapeHtml(training.name)}</h1></div>
+        <button class="button-secondary" type="button" data-action="back-attendance">Zurück zu Trainings</button>
+      </div>
+      <section class="panel">
+        <h2>Anwesenheit</h2>
+        <p class="help">Jeder kann hier ohne Admin-Anmeldung eintragen, wer bei diesem Training anwesend war oder sein wird.</p>
+        ${hasRounds ? `<div class="notice warning">Die Anwesenheit kann nach dem Start einer Teamauswahl nicht mehr geändert werden.</div>` : `
+          <form id="attendance-form">
+            <div class="check-grid">${athletes.map((athlete) => `
+              <label class="check-row"><input type="checkbox" name="athlete_ids" value="${escapeHtml(athlete.id)}" ${presentIds.has(athlete.id) ? "checked" : ""}>
+              <span>${escapeHtml(athlete.name)}</span></label>`).join("")}</div>
+            <button class="button" type="submit">Anwesenheit speichern</button>
+          </form>`}
+      </section>`;
+  }
+
+  function renderTeams() {
+    if (!state.trainingId) return renderTrainingChooser("teams");
+    const training = trainingById(state.trainingId);
+    if (!training) return `<button class="button-secondary" type="button" data-action="back-team-list">Zurück</button>`;
+    const attendanceIds = new Set(state.attendance
+      .filter((row) => row.training_id === training.id)
+      .map((row) => row.athlete_id));
+    const presentAthletes = state.athletes
+      .filter((athlete) => athlete.active && attendanceIds.has(athlete.id))
+      .sort((a, b) => a.name.localeCompare(b.name, "de"));
+    const rounds = state.rounds
+      .filter((round) => round.training_id === training.id)
+      .sort((a, b) => b.round_number - a.round_number);
+    const activeRound = rounds.find((round) => round.status !== "played");
+    return `
+      ${displayNotice()}
+      <div class="section-heading">
+        <div><p class="eyebrow">${escapeHtml(dateLabel(training.training_date))}</p><h1>${escapeHtml(training.name)}</h1></div>
+        <button class="button-secondary" type="button" data-action="back-team-list">Zurück zu Trainings</button>
+      </div>
+      <section class="panel">
+        <h2>Anwesende Sportler · ${presentAthletes.length}</h2>
+        ${presentAthletes.length
+          ? `<ul class="name-chips">${presentAthletes.map((athlete) => `<li>${escapeHtml(athlete.name)}</li>`).join("")}</ul>`
+          : `<p class="muted">Für dieses Training ist noch niemand als anwesend erfasst. <button class="link-button" type="button" data-action="change-attendance">Anwesenheit eintragen</button></p>`}
+      </section>
+      ${rounds.length ? `
+        <section class="panel">
+          <h2>Runden</h2>
+          <div class="training-list">${rounds.map((round) => `
+            <div class="training-row">
+              <div><strong>Runde ${round.round_number}</strong><p>${roundStatus(round.status)}</p></div>
+              <button class="button-secondary small-button" type="button" data-action="open-round" data-id="${escapeHtml(round.id)}" data-origin="teams">Öffnen</button>
+            </div>`).join("")}</div>
+        </section>` : ""}
+      ${activeRound ? `<div class="notice">Es gibt bereits eine offene Runde. Öffne sie, um die Teamauswahl fortzusetzen.</div>` : `
+        <section class="panel">
+          <h2>Neue Teams erstellen</h2>
+          <p class="help">Wähle zwei bis vier anwesende Sportler als Teammaster aus.</p>
+          ${presentAthletes.length < 2 ? `<p class="muted">Mindestens zwei Sportler müssen anwesend sein, um Teams zu erstellen.</p>` : `
+            <form id="leaders-form">
+              <div class="check-grid">${presentAthletes.map((athlete) => `
+                <label class="check-row"><input type="checkbox" name="leader_ids" value="${escapeHtml(athlete.id)}">
+                <span>${escapeHtml(athlete.name)}</span></label>`).join("")}</div>
+              <button class="button" type="submit">Teams erstellen</button>
+            </form>`}
+        </section>`}`;
+  }
+
   function renderRound() {
     const round = state.rounds.find((item) => item.id === state.roundId);
     const training = round && trainingById(round.training_id);
@@ -425,7 +517,8 @@
       .map((id) => state.athletes.find((athlete) => athlete.id === id))
       .filter((athlete) => athlete?.active);
     const currentTeam = round.mode === "draft" && round.status === "draft" ? nextDraftTeam(round.id) : null;
-    const backAction = state.roundOrigin === "admin" ? "back-admin-training" : "back-sportler";
+    const backAction = state.roundOrigin === "admin" ? "back-admin-training"
+      : state.roundOrigin === "teams" ? "back-teams" : "back-sportler";
     const matches = state.matches
       .filter((item) => item.round_id === round.id)
       .sort((a, b) => a.played_at.localeCompare(b.played_at));
@@ -631,19 +724,24 @@
       </section>`;
   }
 
-  function renderPerformanceFilters() {
-    const { trainings, start, end } = performanceRange();
-    const selectedDisciplineId = state.performanceDisciplineId || state.hallOfFame[0]?.id;
-    if (!trainings.length || !state.hallOfFame.length) {
-      return `<div class="notice">Für die Trainingsauswertung fehlen Trainings oder Disziplinen.</div>`;
-    }
+  function renderPerformanceDisciplineSelector() {
+    if (!state.hallOfFame.length) return `<div class="notice">Es sind keine Disziplinen verfügbar.</div>`;
+    const selectedDisciplineId = state.performanceDisciplineId || state.hallOfFame[0].id;
     return `
-      <form id="performance-filter-form" class="panel">
-        <h2>Auswertung wählen</h2>
+      <section class="panel">
         <label class="field"><span>Disziplin</span>
-          <select name="discipline_id">${state.hallOfFame.map((record) => `
+          <select id="performance-discipline-select" name="discipline_id">${state.hallOfFame.map((record) => `
             <option value="${escapeHtml(record.id)}" ${record.id === selectedDisciplineId ? "selected" : ""}>${escapeHtml(record.discipline)}</option>`).join("")}</select>
         </label>
+      </section>`;
+  }
+
+  function renderRankingDateFilters() {
+    const { trainings, start, end } = performanceRange();
+    if (!trainings.length) return `<div class="notice">Für die Rangliste sind keine Trainings verfügbar.</div>`;
+    return `
+      <form id="performance-filter-form" class="panel">
+        <h2>Zeitraum der Rangliste</h2>
         <div class="range-grid">
           <div class="range-field">
             <label for="range-start">Von: ${escapeHtml(dateLabel(trainings[start]?.training_date))}</label>
@@ -654,7 +752,7 @@
             <input id="range-end" name="end_index" type="range" min="0" max="${trainings.length - 1}" step="1" value="${end}">
           </div>
         </div>
-        <button class="button" type="submit">Werte anzeigen</button>
+        <button class="button" type="submit">Rangliste anzeigen</button>
       </form>`;
   }
 
@@ -662,48 +760,47 @@
     const trainings = [...state.trainings].sort((a, b) => a.training_date.localeCompare(b.training_date));
     const records = state.hallOfFame;
     if (!trainings.length || !records.length) return "";
-    const trainingId = state.entryTrainingId || trainings[0].id;
-    const disciplineId = state.entryDisciplineId || records[0].id;
+    const trainingId = trainings.some((training) => training.id === state.entryTrainingId)
+      ? state.entryTrainingId
+      : trainings[0].id;
+    const disciplineId = state.performanceDisciplineId || records[0].id;
     const record = records.find((item) => item.id === disciplineId) || records[0];
+    const attendanceIds = new Set(state.attendance
+      .filter((row) => row.training_id === trainingId)
+      .map((row) => row.athlete_id));
+    const athletes = state.athletes
+      .filter((athlete) => attendanceIds.has(athlete.id))
+      .sort((a, b) => a.name.localeCompare(b.name, "de"));
     const existing = new Map(state.trainingValues
       .filter((item) => item.training_id === trainingId && item.discipline_id === record.id)
       .map((item) => [item.athlete_id, item]));
-    const athletes = state.athletes
-      .filter((athlete) => athlete.active)
-      .sort((a, b) => a.name.localeCompare(b.name, "de"));
     return `
       <section class="panel">
         <h2>Trainingswerte eintragen</h2>
         <p class="help">Alle dürfen Trainingswerte erfassen oder aktualisieren. Leere Felder lassen bestehende Einträge unverändert. Zeiten im Format MM:SS:Hundertstel eingeben, zum Beispiel 02:08:82.</p>
-        <form id="entry-selection-form" class="form-grid">
-          <label class="field"><span>Training</span>
-            <select name="training_id">${trainings.map((training) => `
-              <option value="${escapeHtml(training.id)}" ${training.id === trainingId ? "selected" : ""}>${escapeHtml(dateLabel(training.training_date))}</option>`).join("")}</select>
-          </label>
-          <label class="field"><span>Disziplin</span>
-            <select name="discipline_id">${records.map((item) => `
-              <option value="${escapeHtml(item.id)}" ${item.id === record.id ? "selected" : ""}>${escapeHtml(item.discipline)}</option>`).join("")}</select>
-          </label>
-          <div class="field"><span>&nbsp;</span><button class="button-secondary" type="submit">Sportlerliste laden</button></div>
-        </form>
-        <form id="training-value-form">
-          <input type="hidden" name="training_id" value="${escapeHtml(trainingId)}">
-          <input type="hidden" name="discipline_id" value="${escapeHtml(record.id)}">
-          <div class="value-entry-list">${athletes.map((athlete) => {
-            const current = existing.get(athlete.id);
-            const value = current
-              ? record.value_format === "clock" ? formatClockTime(current.value) : String(current.value)
-              : "";
-            const isClock = record.value_format === "clock";
-            return `<label class="value-entry-row">
-              <span>${escapeHtml(athlete.name)}</span>
-              <input name="value-${escapeHtml(athlete.id)}" type="${isClock ? "text" : "number"}"
-                ${isClock ? 'inputmode="decimal" placeholder="02:08:82"' : `inputmode="decimal" min="0" step="${record.decimal_places === 0 ? "1" : "0.01"}" placeholder="${record.decimal_places === 0 ? "z. B. 47" : "z. B. 5.29"}`}
-                value="${escapeHtml(value)}">
-            </label>`;
-          }).join("")}</div>
-          <button class="button" type="submit">Werte speichern</button>
-        </form>
+        <label class="field"><span>Training</span>
+            <select id="entry-training-select" name="training_id">${trainings.map((training) => `
+              <option value="${escapeHtml(training.id)}" ${training.id === trainingId ? "selected" : ""}>${escapeHtml(training.name)} · ${escapeHtml(dateLabel(training.training_date))} · ${trainingDateStatus(training) === "past" ? "Vergangen" : trainingDateStatus(training) === "today" ? "Heute" : "Zukünftig"}</option>`).join("")}</select>
+        </label>
+        ${athletes.length ? `
+          <form id="training-value-form">
+            <input type="hidden" name="training_id" value="${escapeHtml(trainingId)}">
+            <input type="hidden" name="discipline_id" value="${escapeHtml(record.id)}">
+            <div class="value-entry-list">${athletes.map((athlete) => {
+              const current = existing.get(athlete.id);
+              const value = current
+                ? record.value_format === "clock" ? formatClockTime(current.value) : String(current.value)
+                : "";
+              const isClock = record.value_format === "clock";
+              return `<label class="value-entry-row">
+                <span>${escapeHtml(athlete.name)}</span>
+                <input name="value-${escapeHtml(athlete.id)}" type="${isClock ? "text" : "number"}"
+                  ${isClock ? 'inputmode="decimal" placeholder="02:08:82"' : `inputmode="decimal" min="0" step="${record.decimal_places === 0 ? "1" : "0.01"}" placeholder="${record.decimal_places === 0 ? "z. B. 47" : "z. B. 5.29"}`}
+                  value="${escapeHtml(value)}">
+              </label>`;
+            }).join("")}</div>
+            <button class="button" type="submit">Werte speichern</button>
+          </form>` : `<p class="muted">Für dieses Training sind noch keine Sportler als anwesend erfasst.</p>`}
       </section>`;
   }
 
@@ -803,7 +900,7 @@
     app.innerHTML = `
       ${displayNotice()}
       <div class="section-heading">
-        <div><p class="eyebrow">TV Güttingen</p><h1>Leistungen</h1></div>
+        <div><p class="eyebrow">TV Güttingen</p><h1>${tab === "hof" ? "Hall of Fame" : "Trainingswerte"}</h1></div>
         <button class="button-secondary" type="button" data-action="home">Startseite</button>
       </div>
       <nav class="tabs performance-tabs" aria-label="Leistungsansichten">
@@ -811,8 +908,9 @@
         <button class="button-secondary tab ${tab === "values" ? "active" : ""}" type="button" data-action="performance-tab" data-tab="values">Trainingswerte</button>
       </nav>
       ${tab === "hof" ? renderHallOfFame() : `
-        ${renderPerformanceFilters()}
+        ${renderPerformanceDisciplineSelector()}
         ${renderTrainingValueEntry()}
+        ${renderRankingDateFilters()}
         ${renderTrainingValueRanking()}
         ${state.performanceAthleteId ? renderTrainingValueHistory() : ""}`}`;
   }
@@ -823,6 +921,14 @@
     if (state.route === "home") return renderHome();
     if (state.route === "login") return renderLogin();
     if (state.route === "admin") return renderAdmin();
+    if (state.route === "attendance") {
+      app.innerHTML = renderAttendance();
+      return;
+    }
+    if (state.route === "teams") {
+      app.innerHTML = renderTeams();
+      return;
+    }
     if (state.route === "sportler") {
       app.innerHTML = renderSportler();
       return;
@@ -995,10 +1101,18 @@
         state.roundId = null;
         render();
       } else if (action === "open-admin") {
-        state.route = "admin";
+        state.route = state.isAdmin ? "admin" : "login";
         render();
       } else if (action === "admin-login") {
         state.route = "login";
+        render();
+      } else if (action === "open-attendance") {
+        state.route = "attendance";
+        state.trainingId = null;
+        render();
+      } else if (action === "open-teams") {
+        state.route = "teams";
+        state.trainingId = null;
         render();
       } else if (action === "open-sportler") {
         state.route = "sportler";
@@ -1053,6 +1167,30 @@
         state.route = "sportler";
         state.trainingId = button.dataset.id;
         render();
+      } else if (action === "open-attendance-training") {
+        state.route = "attendance";
+        state.trainingId = button.dataset.id;
+        render();
+      } else if (action === "open-team-training") {
+        state.route = "teams";
+        state.trainingId = button.dataset.id;
+        render();
+      } else if (action === "back-attendance") {
+        state.route = "attendance";
+        state.trainingId = null;
+        render();
+      } else if (action === "back-teams") {
+        state.route = "teams";
+        state.roundId = null;
+        render();
+      } else if (action === "back-team-list") {
+        state.route = "teams";
+        state.trainingId = null;
+        state.roundId = null;
+        render();
+      } else if (action === "change-attendance") {
+        state.route = "attendance";
+        render();
       } else if (action === "back-sportler") {
         state.route = "sportler";
         state.trainingId = null;
@@ -1093,6 +1231,18 @@
       }
     } catch (error) {
       showError(error);
+    }
+  });
+
+  app.addEventListener("change", (event) => {
+    const target = event.target;
+    if (target.matches("#performance-discipline-select")) {
+      state.performanceDisciplineId = target.value;
+      state.performanceAthleteId = null;
+      render();
+    } else if (target.matches("#entry-training-select")) {
+      state.entryTrainingId = target.value;
+      render();
     }
   });
 
@@ -1169,14 +1319,23 @@
         showMessage("Anwesenheit wurde für dieses Training gespeichert.");
       } else if (formId === "leaders-form") {
         const leaderIds = [...form.querySelectorAll('input[name="leader_ids"]:checked')].map((input) => input.value);
+        const attendanceIds = new Set(state.attendance
+          .filter((row) => row.training_id === state.trainingId)
+          .map((row) => row.athlete_id));
+        const eligibleIds = new Set(state.athletes
+          .filter((athlete) => athlete.active && attendanceIds.has(athlete.id))
+          .map((athlete) => athlete.id));
         if (leaderIds.length < 2 || leaderIds.length > 4) {
-          throw new Error("Wähle zwei bis vier Teamleader aus.");
+          throw new Error("Bitte wähle zwei bis vier anwesende Sportler als Teammaster aus.");
+        }
+        if (new Set(leaderIds).size !== leaderIds.length || leaderIds.some((id) => !eligibleIds.has(id))) {
+          throw new Error("Alle Teammaster müssen aktive, für dieses Training anwesende Sportler sein.");
         }
         const result = await state.client.rpc("start_draft", {
           p_training_id: state.trainingId,
           p_leader_ids: leaderIds
         });
-        state.roundOrigin = "admin";
+        state.roundOrigin = state.route === "teams" ? "teams" : "admin";
         state.roundId = must(result);
         state.route = "round";
         await refresh();
@@ -1200,15 +1359,9 @@
         const formData = new FormData(form);
         const start = Number(formData.get("start_index"));
         const end = Number(formData.get("end_index"));
-        state.performanceDisciplineId = String(formData.get("discipline_id"));
         state.performanceStartIndex = Math.min(start, end);
         state.performanceEndIndex = Math.max(start, end);
         state.performanceAthleteId = null;
-        render();
-      } else if (formId === "entry-selection-form") {
-        const formData = new FormData(form);
-        state.entryTrainingId = String(formData.get("training_id"));
-        state.entryDisciplineId = String(formData.get("discipline_id"));
         render();
       } else if (formId === "training-value-form") {
         const formData = new FormData(form);
@@ -1216,8 +1369,11 @@
         const disciplineId = String(formData.get("discipline_id"));
         const record = state.hallOfFame.find((item) => item.id === disciplineId);
         if (!record) throw new Error("Die gewählte Disziplin ist nicht verfügbar.");
+        const attendanceIds = new Set(state.attendance
+          .filter((row) => row.training_id === trainingId)
+          .map((row) => row.athlete_id));
         const values = state.athletes
-          .filter((athlete) => athlete.active)
+          .filter((athlete) => attendanceIds.has(athlete.id))
           .map((athlete) => ({
             athlete,
             raw: String(formData.get(`value-${athlete.id}`) || "").trim()
@@ -1236,7 +1392,6 @@
           onConflict: "training_id,athlete_id,discipline_id"
         }));
         state.entryTrainingId = trainingId;
-        state.entryDisciplineId = disciplineId;
         state.performanceDisciplineId = disciplineId;
         state.route = "performance";
         state.performanceTab = "values";
