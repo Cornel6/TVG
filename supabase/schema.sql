@@ -126,6 +126,62 @@ as $$
     );
 $$;
 
+create or replace function public.save_athlete_profile(
+    p_athlete_id uuid,
+    p_name text,
+    p_speed integer default null,
+    p_intelligence integer default null,
+    p_effort integer default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    v_is_admin boolean := public.is_admin();
+    v_has_capabilities boolean := p_speed is not null
+        or p_intelligence is not null
+        or p_effort is not null;
+    v_athlete_id uuid;
+begin
+    if nullif(trim(p_name), '') is null then
+        raise exception 'Der Name darf nicht leer sein.';
+    end if;
+    if v_has_capabilities and not v_is_admin then
+        raise exception 'Nur der Admin darf Fähigkeiten ändern.';
+    end if;
+    if v_has_capabilities and (
+        p_speed is null or p_intelligence is null or p_effort is null
+    ) then
+        raise exception 'Gib alle drei Fähigkeitswerte an.';
+    end if;
+
+    if p_athlete_id is null then
+        insert into public.athletes(name, speed, intelligence, effort)
+        values (
+            trim(p_name),
+            coalesce(p_speed, 50),
+            coalesce(p_intelligence, 50),
+            coalesce(p_effort, 50)
+        )
+        returning id into v_athlete_id;
+    else
+        update public.athletes
+        set name = trim(p_name),
+            speed = case when v_is_admin and p_speed is not null then p_speed else speed end,
+            intelligence = case when v_is_admin and p_intelligence is not null then p_intelligence else intelligence end,
+            effort = case when v_is_admin and p_effort is not null then p_effort else effort end
+        where id = p_athlete_id
+        returning id into v_athlete_id;
+        if v_athlete_id is null then
+            raise exception 'Das Sportlerprofil wurde nicht gefunden.';
+        end if;
+    end if;
+    return v_athlete_id;
+end;
+$$;
+
 alter table public.athletes enable row level security;
 alter table public.admins enable row level security;
 alter table public.trainings enable row level security;
@@ -145,98 +201,88 @@ grant select on public.athletes, public.trainings, public.attendance, public.rou
     public.teams, public.team_members, public.picks, public.matches, public.match_results,
     public.player_points, public.hall_of_fame_records, public.training_values to anon, authenticated;
 grant select on public.admins to authenticated;
-grant insert, update, delete on public.athletes, public.trainings, public.attendance,
-    public.rounds, public.teams, public.team_members, public.matches, public.match_results
-    to authenticated;
-grant insert, update on public.training_values to anon, authenticated;
-grant insert, update, delete on public.training_values to authenticated;
+revoke all privileges on table public.athletes from public, anon, authenticated;
+grant select on public.athletes to anon, authenticated;
+grant insert (name, active), update (name, active) on public.athletes to anon, authenticated;
+grant delete on public.athletes to anon, authenticated;
+grant insert, update, delete on public.trainings, public.attendance, public.rounds,
+    public.teams, public.team_members, public.picks, public.matches, public.match_results,
+    public.player_points, public.hall_of_fame_records, public.training_values
+    to anon, authenticated;
 
 drop policy if exists "Public can read athletes" on public.athletes;
-create policy "Public can read athletes" on public.athletes
-    for select to anon, authenticated using (true);
 drop policy if exists "Admins manage athletes" on public.athletes;
-create policy "Admins manage athletes" on public.athletes
-    for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Public can manage athletes" on public.athletes;
+create policy "Public can manage athletes" on public.athletes
+    for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "Admins read their own admin record" on public.admins;
 create policy "Admins read their own admin record" on public.admins
     for select to authenticated using (user_id = auth.uid());
 
 drop policy if exists "Public can read trainings" on public.trainings;
-create policy "Public can read trainings" on public.trainings
-    for select to anon, authenticated using (true);
 drop policy if exists "Admins manage trainings" on public.trainings;
-create policy "Admins manage trainings" on public.trainings
-    for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Public can manage trainings" on public.trainings;
+create policy "Public can manage trainings" on public.trainings
+    for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "Public can read attendance" on public.attendance;
-create policy "Public can read attendance" on public.attendance
-    for select to anon, authenticated using (true);
 drop policy if exists "Admins manage attendance" on public.attendance;
-create policy "Admins manage attendance" on public.attendance
-    for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Public can manage attendance" on public.attendance;
+create policy "Public can manage attendance" on public.attendance
+    for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "Public can read rounds" on public.rounds;
-create policy "Public can read rounds" on public.rounds
-    for select to anon, authenticated using (true);
 drop policy if exists "Admins manage rounds" on public.rounds;
-create policy "Admins manage rounds" on public.rounds
-    for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Public can manage rounds" on public.rounds;
+create policy "Public can manage rounds" on public.rounds
+    for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "Public can read teams" on public.teams;
-create policy "Public can read teams" on public.teams
-    for select to anon, authenticated using (true);
 drop policy if exists "Admins manage teams" on public.teams;
-create policy "Admins manage teams" on public.teams
-    for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Public can manage teams" on public.teams;
+create policy "Public can manage teams" on public.teams
+    for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "Public can read team members" on public.team_members;
-create policy "Public can read team members" on public.team_members
-    for select to anon, authenticated using (true);
 drop policy if exists "Admins manage team members" on public.team_members;
-create policy "Admins manage team members" on public.team_members
-    for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Public can manage team members" on public.team_members;
+create policy "Public can manage team members" on public.team_members
+    for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "Public can read picks" on public.picks;
-create policy "Public can read picks" on public.picks
-    for select to anon, authenticated using (true);
+drop policy if exists "Public can manage picks" on public.picks;
+create policy "Public can manage picks" on public.picks
+    for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "Public can read matches" on public.matches;
-create policy "Public can read matches" on public.matches
-    for select to anon, authenticated using (true);
 drop policy if exists "Admins manage matches" on public.matches;
-create policy "Admins manage matches" on public.matches
-    for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Public can manage matches" on public.matches;
+create policy "Public can manage matches" on public.matches
+    for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "Public can read match results" on public.match_results;
-create policy "Public can read match results" on public.match_results
-    for select to anon, authenticated using (true);
 drop policy if exists "Admins manage match results" on public.match_results;
-create policy "Admins manage match results" on public.match_results
-    for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Public can manage match results" on public.match_results;
+create policy "Public can manage match results" on public.match_results
+    for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "Public can read player points" on public.player_points;
-create policy "Public can read player points" on public.player_points
-    for select to anon, authenticated using (true);
+drop policy if exists "Public can manage player points" on public.player_points;
+create policy "Public can manage player points" on public.player_points
+    for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "Public can read hall of fame records" on public.hall_of_fame_records;
-create policy "Public can read hall of fame records" on public.hall_of_fame_records
-    for select to anon, authenticated using (true);
+drop policy if exists "Public can manage hall of fame records" on public.hall_of_fame_records;
+create policy "Public can manage hall of fame records" on public.hall_of_fame_records
+    for all to anon, authenticated using (true) with check (true);
 drop policy if exists "Public can read training values" on public.training_values;
-create policy "Public can read training values" on public.training_values
-    for select to anon, authenticated using (true);
 drop policy if exists "Public can insert training values" on public.training_values;
-create policy "Public can insert training values" on public.training_values
-    for insert to anon, authenticated
-    with check (updated_by is null or updated_by = auth.uid());
 drop policy if exists "Public can update training values" on public.training_values;
-create policy "Public can update training values" on public.training_values
-    for update to anon, authenticated
-    using (true)
-    with check (updated_by is null or updated_by = auth.uid());
 drop policy if exists "Admins manage training values" on public.training_values;
-create policy "Admins manage training values" on public.training_values
-    for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Public can manage training values" on public.training_values;
+create policy "Public can manage training values" on public.training_values
+    for all to anon, authenticated using (true) with check (true);
 
 create or replace function public.set_training_attendance(
     p_training_id uuid,
@@ -248,9 +294,6 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
-    if not public.is_admin() then
-        raise exception 'Nur der Admin darf die Anwesenheit ändern.';
-    end if;
     if exists (select 1 from public.rounds where training_id = p_training_id) then
         raise exception 'Die Anwesenheit kann nach dem Start einer Runde nicht mehr geändert werden.';
     end if;
@@ -289,9 +332,6 @@ declare
     v_leader_count integer := coalesce(array_length(p_leader_ids, 1), 0);
     v_attendance_count integer;
 begin
-    if not public.is_admin() then
-        raise exception 'Nur der Admin darf einen Draft starten.';
-    end if;
     if v_leader_count not between 2 and 4 then
         raise exception 'Wähle zwei bis vier Teamleader.';
     end if;
@@ -361,10 +401,6 @@ declare
     v_present_count integer;
     v_member_count integer;
 begin
-    if not public.is_admin() then
-        raise exception 'Nur der Admin darf Spieler auswählen.';
-    end if;
-
     select training_id into v_training_id
     from public.rounds
     where id = p_round_id and status = 'draft' and mode = 'draft';
@@ -436,9 +472,6 @@ declare
     v_member_count integer;
     v_attendance_count integer;
 begin
-    if not public.is_admin() then
-        raise exception 'Nur der Admin darf eine neue Runde mischen.';
-    end if;
     if v_team_count not between 2 and 4 then
         raise exception 'Eine Runde benötigt zwei bis vier Teams.';
     end if;
@@ -525,9 +558,6 @@ declare
     v_result record;
     v_points integer;
 begin
-    if not public.is_admin() then
-        raise exception 'Nur der Admin darf Spielergebnisse eintragen.';
-    end if;
     if nullif(trim(p_game_name), '') is null then
         raise exception 'Gib die Sportart oder den Spielnamen ein.';
     end if;
@@ -580,17 +610,24 @@ begin
 end;
 $$;
 
+revoke all on function public.save_athlete_profile(uuid, text, integer, integer, integer) from public;
+revoke all on function public.save_athlete_profile(uuid, text, integer, integer, integer) from anon, authenticated;
 revoke all on function public.set_training_attendance(uuid, uuid[]) from public;
+revoke all on function public.set_training_attendance(uuid, uuid[]) from anon, authenticated;
 revoke all on function public.start_draft(uuid, uuid[]) from public;
+revoke all on function public.start_draft(uuid, uuid[]) from anon, authenticated;
 revoke all on function public.pick_player(uuid, uuid, uuid) from public;
-revoke all on function public.pick_player(uuid, uuid, uuid) from anon;
+revoke all on function public.pick_player(uuid, uuid, uuid) from anon, authenticated;
 revoke all on function public.create_balanced_round(uuid, jsonb) from public;
+revoke all on function public.create_balanced_round(uuid, jsonb) from anon, authenticated;
 revoke all on function public.record_match_result(uuid, text, jsonb) from public;
-grant execute on function public.set_training_attendance(uuid, uuid[]) to authenticated;
-grant execute on function public.start_draft(uuid, uuid[]) to authenticated;
-grant execute on function public.pick_player(uuid, uuid, uuid) to authenticated;
-grant execute on function public.create_balanced_round(uuid, jsonb) to authenticated;
-grant execute on function public.record_match_result(uuid, text, jsonb) to authenticated;
+revoke all on function public.record_match_result(uuid, text, jsonb) from anon, authenticated;
+grant execute on function public.save_athlete_profile(uuid, text, integer, integer, integer) to anon, authenticated;
+grant execute on function public.set_training_attendance(uuid, uuid[]) to anon, authenticated;
+grant execute on function public.start_draft(uuid, uuid[]) to anon, authenticated;
+grant execute on function public.pick_player(uuid, uuid, uuid) to anon, authenticated;
+grant execute on function public.create_balanced_round(uuid, jsonb) to anon, authenticated;
+grant execute on function public.record_match_result(uuid, text, jsonb) to anon, authenticated;
 
 insert into public.athletes (name) values
     ('Michael Ackermann'),

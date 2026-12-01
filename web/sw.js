@@ -1,4 +1,4 @@
-const CACHE_NAME = "tvg-teamwahl-v4";
+const CACHE_NAME = "tvg-teamwahl-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
