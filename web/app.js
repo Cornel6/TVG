@@ -687,22 +687,29 @@
   }
 
   function parsePerformanceInput(rawValue, record) {
-    const raw = String(rawValue).trim().replace(",", ".");
+    const raw = String(rawValue).trim();
     let value;
     if (record.value_format === "clock") {
-      const clock = raw.match(/^(\d{1,2}):([0-5]?\d)(?::|\.)(\d{1,2})$/);
-      const minutesAndSeconds = raw.match(/^(\d{1,2}):([0-5]?\d)$/);
+      const clock = raw.match(/^(\d{1,2})([.,])([0-5]\d)\2(\d{2})$/);
+      const legacyClock = raw.match(/^(\d{1,2}):([0-5]\d):(\d{2})$/);
       if (clock) {
-        const hundredths = Number(clock[3]);
-        if (hundredths > 99) throw new Error("Hundertstel müssen zwischen 00 und 99 liegen.");
-        value = Number(clock[1]) * 60 + Number(clock[2]) + hundredths / 100;
-      } else if (minutesAndSeconds) {
-        value = Number(minutesAndSeconds[1]) * 60 + Number(minutesAndSeconds[2]);
+        value = Number(clock[1]) * 60 + Number(clock[3]) + Number(clock[4]) / 100;
+      } else if (legacyClock) {
+        value = Number(legacyClock[1]) * 60 + Number(legacyClock[2]) + Number(legacyClock[3]) / 100;
       } else {
-        value = Number(raw);
+        throw new Error("Zeit als Minuten.Sekunden.Hundertstel eingeben, z. B. 2.08.82 oder 2,08,82.");
       }
+    } else if (record.value_format === "decimal") {
+      const decimal = raw.match(/^(\d+)(?:[.,](\d{1,3}))?$/);
+      if (!decimal) {
+        const formatHint = record.id === "100m"
+          ? "100-m-Zeit als Sekunden und Hundertstel eingeben, z. B. 12,34 oder 12.34."
+          : "Meterwert mit zwei Nachkommastellen eingeben, z. B. 12,34 oder 12.34.";
+        throw new Error(formatHint);
+      }
+      value = Number(`${decimal[1]}.${decimal[2] || "0"}`);
     } else {
-      value = Number(raw);
+      value = Number(raw.replace(",", "."));
     }
     if (!Number.isFinite(value) || value <= 0) {
       throw new Error(`Ungültiger Wert für ${record.discipline}.`);
@@ -805,10 +812,19 @@
     const athletes = state.athletes
       .filter((athlete) => attendanceIds.has(athlete.id) || existingAthleteIds.has(athlete.id))
       .sort((a, b) => a.name.localeCompare(b.name, "de"));
+    const isClock = record.value_format === "clock";
+    const isDecimal = record.value_format === "decimal";
+    const inputHelp = isClock
+      ? "800-m- und 1000-m-Zeiten als Minuten.Sekunden.Hundertstel eingeben, z. B. 2.08.82 oder 2,08,82."
+      : record.id === "100m"
+        ? "100-m-Zeiten als Sekunden und Hundertstel eingeben, z. B. 12,34 oder 12.34."
+        : isDecimal
+          ? "Meterwerte mit zwei Nachkommastellen eingeben, z. B. 12,34 oder 12.34."
+          : "Ganze Zahl eingeben.";
     return `
       <section class="panel">
         <h2>Trainingswerte eintragen</h2>
-        <p class="help">Bereits gespeicherte Werte sind vorausgefüllt und werden unverändert nicht erneut gespeichert. Zeiten im Format MM:SS:Hundertstel eingeben, zum Beispiel 02:08:82.</p>
+        <p class="help">Bereits gespeicherte Werte sind vorausgefüllt und werden unverändert nicht erneut gespeichert. ${inputHelp}</p>
         <label class="field"><span>Training</span>
             <select id="entry-training-select" name="training_id">${trainings.map((training) => `
               <option value="${escapeHtml(training.id)}" ${training.id === trainingId ? "selected" : ""}>${escapeHtml(training.name)} · ${escapeHtml(dateLabel(training.training_date))} · ${trainingDateStatus(training) === "past" ? "Vergangen" : trainingDateStatus(training) === "today" ? "Heute" : "Zukünftig"}</option>`).join("")}</select>
@@ -820,13 +836,14 @@
             <div class="value-entry-list">${athletes.map((athlete) => {
               const current = existing.find((item) => item.athlete_id === athlete.id);
               const value = current
-                ? record.value_format === "clock" ? formatClockTime(current.value) : String(current.value)
+                ? isClock ? formatClockTime(current.value).replace(/:/g, ".") : String(current.value)
                 : "";
-              const isClock = record.value_format === "clock";
+              const inputAttributes = isClock || isDecimal
+                ? `inputmode="decimal" placeholder="${isClock ? "2.08.82" : "12,34"}"`
+                : 'inputmode="numeric" min="0" step="1" placeholder="z. B. 47"';
               return `<label class="value-entry-row">
                 <span>${escapeHtml(athlete.name)}</span>
-                <input name="value-${escapeHtml(athlete.id)}" type="${isClock ? "text" : "number"}"
-                  ${isClock ? 'inputmode="decimal" placeholder="02:08:82"' : `inputmode="decimal" min="0" step="${record.decimal_places === 0 ? "1" : "0.001"}" placeholder="${record.decimal_places === 0 ? "z. B. 47" : "z. B. 5.29"}"`}
+                <input name="value-${escapeHtml(athlete.id)}" type="${isClock || isDecimal ? "text" : "number"}" ${inputAttributes}
                   value="${escapeHtml(value)}">
               </label>`;
             }).join("")}</div>
