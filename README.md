@@ -1,17 +1,45 @@
-# Teamwahl
+# TV Güttingen Teamwahl
 
-Ein Android-MVP für die Vereins-Spielerdatenbank und die Teamauswahl vor dem Training.
+Die Teamwahl ist als responsive Web-App/PWA für Android-Handys und Desktop-Browser vorbereitet. Die App wird über HTTPS geöffnet und benötigt keinen APK-Download. Die Vereinsdaten werden gemeinsam in Supabase gespeichert.
 
-## Ablauf
+## Web-App einrichten und veröffentlichen
 
-1. Beim Start wählt man die Rolle **Admin** oder **Sportler**. Sportler übernehmen beim Draft die Teamleader-Auswahl.
-2. Der Admin richtet beim ersten Start die Kadergröße und eine Admin-PIN ein. Danach kann er jedes Spielerprofil einzeln öffnen und Name sowie Schnelligkeit, Spielintelligenz und Einsatz (je 0–100) bearbeiten.
-3. Der Admin bereitet jedes Training mit Anwesenheit und der gewünschten Anzahl von Teamleadern vor und wählt die Leader aus den anwesenden Spielern.
-4. Sportler sehen beim Draft nur die drei Werte der verfügbaren Spieler, nicht deren Namen. Jeder anwesende Nicht-Leader kann pro Training nur einmal gewählt werden; Teamleader gehören automatisch ihrem eigenen Team an.
-5. Im Adminbereich sind die gespeicherten Teams und Ergebnisse einsehbar.
+1. Ein Supabase-Projekt erstellen und `supabase/schema.sql` vollständig im Supabase SQL Editor ausführen. Dabei werden 26 Aktivmitglieder, drei Profile „Mitturner 1–3“ und alle Mittwoch-/Freitagstrainings im Dezember 2026 (einschließlich 25. Dezember) angelegt. Neue Profile starten mit neutralen Fähigkeitswerten von 50; ein Admin kann diese ändern.
+2. In `web/config.js` die Projektwerte eintragen:
 
-Vereinskader, Anwesenheit, Trainings und Picks werden in einer lokalen SQLite-Datenbank auf dem Gerät gespeichert. Es gibt keine Cloud-Synchronisierung oder Mehrgeräte-Funktion. Die Admin-PIN ist ein lokaler Sichtschutz für den MVP, keine serverseitige Zugriffskontrolle.
+   ```js
+   window.TEAMWAHL_CONFIG = {
+     supabaseUrl: "https://<projekt-id>.supabase.co",
+     supabaseAnonKey: "<öffentlicher-anon-oder-publishable-key>"
+   };
+   ```
 
-## Starten
+   Nur den öffentlichen `anon`/`publishable` Key verwenden. Den `service_role` Key niemals in den Web-Client oder in GitHub eintragen.
+3. In Supabase unter **Authentication → Users** ein Admin-Konto anlegen. Danach im SQL Editor dessen UUID in die Admin-Tabelle eintragen:
 
-Das Projekt in Android Studio öffnen, Gradle synchronisieren und auf einem Android-Gerät oder Emulator starten. Benötigt werden JDK 17, Android SDK 35 und Gradle 8.9.
+   ```sql
+   insert into public.admins (user_id)
+   select id from auth.users where email = 'admin@example.ch'
+   on conflict do nothing;
+   ```
+
+4. Die Änderungen nach `main` pushen. Unter **GitHub → Settings → Pages** als Quelle **GitHub Actions** wählen. Der Workflow veröffentlicht den Inhalt von `web/` unter:
+
+   **https://cornel6.github.io/TVG/**
+
+5. Den Link in Chrome auf dem Handy öffnen. Über das Chrome-Menü **„Zum Startbildschirm hinzufügen“** lässt sich die PWA wie eine App starten. Für gemeinsame Daten und Live-Aktualisierungen ist eine Internetverbindung erforderlich.
+
+## Funktionen der Web-App
+
+- **Admin:** Kader und Fähigkeitswerte pflegen, einzelne Trainings anlegen, Anwesenheit pro Training setzen, Teamleader wählen und Spielergebnisse erfassen.
+- **Sportler:** Trainings und Teams öffnen, den Snake-Draft verfolgen und das individuelle Punktekonto ansehen. Die Auswahlkarten zeigen vor dem Pick nur Werte; zusätzlich ist – wie gewünscht – eine Namensliste der noch freien Spieler sichtbar. Der Name eines gewählten Spielers erscheint sofort im Team.
+- Bei 2–4 Teamleadern läuft die Auswahl im Snake-Muster, z. B. A–B–C–C–B–A.
+- Ergebnisse werden je Team erfasst. Jeder Spieler des Siegerteams erhält **3 Punkte**, bei einem Gleichstand **1 Punkt**, bei einer Niederlage **0 Punkte**.
+- Nach einem gespeicherten Ergebnis kann der Admin eine neue Runde anfordern. Die zufällige Verteilung versucht, die durchschnittlichen individuellen Sieg-Punkte der Teams auszugleichen.
+- Supabase Row Level Security beschränkt Änderungen an Kader, Anwesenheit, Teams und Resultaten auf freigeschaltete Admin-Konten.
+
+Die Mitgliederprofile wurden von [tvguettingen.ch/turnverein.html](https://www.tvguettingen.ch/turnverein.html) übernommen. Fähigkeitswerte sind keine Angaben der Website und müssen vom Admin angepasst werden.
+
+## Android-MVP
+
+Der Ordner `app/` enthält weiterhin die ältere native Android-Version. Diese speichert Daten lokal auf einem Gerät und synchronisiert sie nicht mit der Web-App. Zum Bauen des Android-MVP das Projekt in Android Studio öffnen, Gradle synchronisieren und auf einem Android-Gerät oder Emulator starten. Benötigt werden JDK 17, Android SDK 35 und Gradle 8.9.
