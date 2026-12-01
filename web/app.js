@@ -28,7 +28,6 @@
     playerPoints: [],
     hallOfFame: [],
     trainingValues: [],
-    profileAthleteId: null,
     performanceDisciplineId: null,
     performanceStartIndex: 0,
     performanceAthleteId: null,
@@ -661,9 +660,7 @@
   }
 
   function performanceRange() {
-    const today = localDateKey();
     const trainings = [...state.trainings]
-      .filter((training) => training.training_date <= today)
       .sort((a, b) => a.training_date.localeCompare(b.training_date));
     const lastIndex = Math.max(0, trainings.length - 1);
     const start = Math.max(0, Math.min(Number(state.performanceStartIndex) || 0, lastIndex));
@@ -764,8 +761,14 @@
   }
 
   function renderRankingDateFilters() {
-    const { trainings, start } = performanceRange();
-    if (!trainings.length) return `<div class="notice">Für die Rangliste sind keine Trainings verfügbar.</div>`;
+    const { trainings, start, end } = performanceRange();
+    if (!trainings.length) {
+      return `
+        <section class="panel">
+          <h2>Zeitraum der Rangliste</h2>
+          <p class="help">Im Trainingsplan sind keine Trainings für die Rangliste verfügbar.</p>
+        </section>`;
+    }
     return `
       <section class="panel">
         <h2>Zeitraum der Rangliste</h2>
@@ -773,7 +776,7 @@
           <label for="range-start">Von: ${escapeHtml(dateLabel(trainings[start]?.training_date))}</label>
           <input id="range-start" name="start_index" type="range" min="0" max="${trainings.length - 1}" step="1" value="${start}">
         </div>
-        <p class="help">Bis: ${escapeHtml(dateLabel(localDateKey()))} (heute)</p>
+        <p class="help">Bis: ${escapeHtml(dateLabel(trainings[end]?.training_date))} (letztes Training im Plan)</p>
       </section>`;
   }
 
@@ -836,7 +839,7 @@
     const { trainings, start, end } = performanceRange();
     const record = state.hallOfFame.find((item) => item.id === state.performanceDisciplineId)
       || state.hallOfFame[0];
-    if (!record || !trainings.length) return "";
+    if (!record) return "";
     const includedTrainingIds = new Set(trainings.slice(start, end + 1).map((training) => training.id));
     const bestByAthlete = new Map();
     state.trainingValues
@@ -868,6 +871,9 @@
       </tr>`;
     }).join("");
     const hasValues = ranked.some((item) => item.value != null);
+    const emptyMessage = trainings.length
+      ? "Für diese Disziplin und den gewählten Zeitraum sind noch keine Werte eingetragen."
+      : "Im Trainingsplan sind noch keine Trainings für diese Rangliste verfügbar.";
     return `
       <section class="panel">
         <h2>${escapeHtml(record.discipline)} · Bestwerte</h2>
@@ -877,7 +883,7 @@
           <p class="help">${escapeHtml(record.record_holder)} · ${escapeHtml(`${record.event} ${record.record_year}`)} · Legacy ${legacy} ${legacy === 1 ? "Jahr" : "Jahre"}</p>
         </div>
         <p class="help">Die Abweichung ist richtungsbereinigt: Ein Plus bedeutet besser als der Rekord; bei Laufzeiten ist eine kürzere Zeit besser.</p>
-        ${hasValues ? "" : `<p class="help">Für diese Disziplin und den gewählten Zeitraum sind noch keine Werte eingetragen.</p>`}
+        ${hasValues ? "" : `<p class="help">${emptyMessage}</p>`}
         <div class="performance-table-wrap">
           <table class="performance-table">
             <thead><tr><th>Rang</th><th>Name</th><th>Wert</th></tr></thead>
