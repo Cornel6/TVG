@@ -1,15 +1,15 @@
 :root {
   color-scheme: light;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #17231f;
-  background: #f4f6f3;
+  color: #172b3b;
+  background: #f4f7f9;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --green: #123c35;
-  --green-2: #1d5b4e;
-  --gold: #f6c95d;
-  --muted: #64736d;
-  --line: #dce4df;
+  --green: #0d416f;
+  --green-2: #1f93d8;
+  --gold: #7fbac6;
+  --muted: #5d6e7c;
+  --line: #d7e2e9;
   --surface: #ffffff;
   --danger: #a63d35;
 }
@@ -54,16 +54,7 @@ button { cursor: pointer; }
   letter-spacing: .16em;
 }
 
-.brand-mark {
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  border: 2px solid var(--gold);
-  border-radius: 50%;
-  color: var(--gold);
-  font-size: .88rem;
-}
+.brand-logo { width: 38px; height: 44px; object-fit: contain; filter: brightness(0) invert(1); }
 
 #account-area { display: flex; align-items: center; gap: 10px; }
 
@@ -139,7 +130,7 @@ p { line-height: 1.5; }
 .role-card:hover {
   transform: translateY(-2px);
   border-color: var(--green-2);
-  box-shadow: 0 8px 24px #123c3517;
+  box-shadow: 0 8px 24px #0d416f17;
 }
 .role-card strong { display: block; margin-bottom: 8px; font-size: 1.2rem; }
 .role-card span { color: var(--muted); line-height: 1.45; }
@@ -169,11 +160,11 @@ p { line-height: 1.5; }
   padding: 10px 12px;
   border: 1px solid #bdcbc3;
   border-radius: 9px;
-  color: #17231f;
+  color: #172b3b;
   background: #fff;
 }
 .field input:focus, .field select:focus, .score-input:focus {
-  outline: 3px solid #f6c95d80;
+  outline: 3px solid #7fbac680;
   border-color: var(--green-2);
 }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
@@ -238,7 +229,7 @@ p { line-height: 1.5; }
 
 .team-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 10px; }
 .team-card { padding: 14px; }
-.team-card.current { border: 2px solid var(--green-2); box-shadow: 0 0 0 3px #1d5b4e12; }
+.team-card.current { border: 2px solid var(--green-2); box-shadow: 0 0 0 3px #1f93d812; }
 .team-card ul { margin: 8px 0 0; padding-left: 20px; }
 .team-card li { padding: 3px 0; }
 .team-title { display: flex; justify-content: space-between; gap: 10px; font-weight: 800; }
@@ -275,10 +266,45 @@ p { line-height: 1.5; }
 .score-input { min-height: 40px; text-align: center; }
 .result-summary { display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 0; }
 
+.performance-record {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 16px;
+  border: 1px solid #b8d5e5;
+  border-radius: 14px;
+  background: #edf7fc;
+}
+.performance-record strong { color: var(--green); font-size: 1.25rem; }
+.performance-record .help { grid-column: 1 / -1; margin: 0; }
+.performance-table-wrap { overflow-x: auto; }
+.performance-table { width: 100%; border-collapse: collapse; }
+.performance-table th, .performance-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+.performance-table th { color: var(--green); font-size: .82rem; }
+.performance-table td:first-child { width: 4.5rem; color: var(--muted); font-weight: 800; }
+.performance-table .top-four { background: #e8f4fb; }
+.performance-table .top-four td:first-child { color: #fff; background: var(--green-2); }
+.performance-table td small { display: block; margin-top: 3px; color: var(--muted); font-weight: 500; }
+.range-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 16px; }
+.range-field { display: grid; gap: 6px; margin: 10px 0; }
+.range-field label { font-size: .88rem; font-weight: 700; }
+.range-field input { width: 100%; accent-color: var(--green-2); }
+.value-entry-list { display: grid; gap: 7px; max-height: 460px; overflow: auto; margin: 12px 0; }
+.value-entry-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(110px, 160px); align-items: center; gap: 12px; }
+.value-entry-row input { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #bdcbd5; border-radius: 8px; }
+.legacy { color: var(--green); font-weight: 750; white-space: nowrap; }
+.performance-tabs { margin-top: 16px; }
+
 @media (max-width: 540px) {
-  .topbar { min-height: 62px; padding: 10px 16px; }
+  .topbar { min-height: 62px; padding: 10px 16px; flex-wrap: wrap; }
+  #account-area { flex: 1 1 100%; justify-content: flex-end; gap: 7px; }
+  #account-area .help { max-width: 100%; overflow-wrap: anywhere; }
   .page { width: min(100% - 22px, 920px); margin: 15px auto; }
   .panel { padding: 14px; }
   .training-row, .athlete-row { align-items: flex-start; }
   .training-row .button, .athlete-row .button-secondary { flex-shrink: 0; }
+  .brand-logo { width: 33px; height: 38px; }
+  .value-entry-row { grid-template-columns: minmax(110px, 1fr) minmax(90px, 125px); gap: 8px; }
+  .performance-table th, .performance-table td { padding: 9px 8px; }
 }

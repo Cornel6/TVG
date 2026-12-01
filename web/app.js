@@ -24,7 +24,15 @@
     picks: [],
     matches: [],
     matchResults: [],
-    playerPoints: []
+    playerPoints: [],
+    hallOfFame: [],
+    trainingValues: [],
+    performanceTab: "hof",
+    performanceDisciplineId: null,
+    performanceStartIndex: 0,
+    performanceEndIndex: null,
+    entryTrainingId: null,
+    entryDisciplineId: null
   };
 
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -173,6 +181,14 @@
         <button class="role-card" type="button" data-action="open-admin">
           <strong>Adminbereich</strong>
           <span>Kader, Fähigkeiten, Anwesenheit, Trainings und Ergebnisse verwalten.</span>
+        </button>
+        <button class="role-card" type="button" data-action="open-performance" data-tab="hof">
+          <strong>Hall of Fame</strong>
+          <span>Vereinsrekorde und ihre Legacy ansehen.</span>
+        </button>
+        <button class="role-card" type="button" data-action="open-performance" data-tab="values">
+          <strong>Trainingswerte</strong>
+          <span>Bestwerte aller Sportler vergleichen und mit dem Rekord abgleichen.</span>
         </button>
       </div>
       <section>
@@ -506,6 +522,248 @@
       </section>`;
   }
 
+  function performanceRange() {
+    const trainings = [...state.trainings].sort((a, b) => a.training_date.localeCompare(b.training_date));
+    const lastIndex = Math.max(0, trainings.length - 1);
+    let start = Math.max(0, Math.min(Number(state.performanceStartIndex) || 0, lastIndex));
+    let end = state.performanceEndIndex == null
+      ? lastIndex
+      : Math.max(0, Math.min(Number(state.performanceEndIndex) || 0, lastIndex));
+    if (start > end) [start, end] = [end, start];
+    return { trainings, start, end };
+  }
+
+  function recordLegacy(record) {
+    return Math.max(0, new Date().getFullYear() - Number(record.record_year));
+  }
+
+  function formatClockTime(value) {
+    const hundredthsTotal = Math.round(Number(value) * 100);
+    const minutes = Math.floor(hundredthsTotal / 6000);
+    const seconds = Math.floor((hundredthsTotal % 6000) / 100);
+    const hundredths = hundredthsTotal % 100;
+    return [minutes, seconds, hundredths].map((part) => String(part).padStart(2, "0")).join(":");
+  }
+
+  function formatPerformanceValue(value, record) {
+    if (record.value_format === "clock") return formatClockTime(value);
+    const digits = Number(record.decimal_places);
+    const formatted = Number(value).toFixed(digits);
+    return record.unit ? `${formatted} ${record.unit}` : formatted;
+  }
+
+  function parsePerformanceInput(rawValue, record) {
+    const raw = String(rawValue).trim().replace(",", ".");
+    let value;
+    if (record.value_format === "clock") {
+      const clock = raw.match(/^(\d{1,2}):([0-5]?\d)(?::|\.)(\d{1,2})$/);
+      const minutesAndSeconds = raw.match(/^(\d{1,2}):([0-5]?\d)$/);
+      if (clock) {
+        const hundredths = Number(clock[3]);
+        if (hundredths > 99) throw new Error("Hundertstel müssen zwischen 00 und 99 liegen.");
+        value = Number(clock[1]) * 60 + Number(clock[2]) + hundredths / 100;
+      } else if (minutesAndSeconds) {
+        value = Number(minutesAndSeconds[1]) * 60 + Number(minutesAndSeconds[2]);
+      } else {
+        value = Number(raw);
+      }
+    } else {
+      value = Number(raw);
+    }
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new Error(`Ungültiger Wert für ${record.discipline}.`);
+    }
+    if (record.value_format === "integer" && !Number.isInteger(value)) {
+      throw new Error(`${record.discipline} muss als ganze Zahl eingegeben werden.`);
+    }
+    return Number(value.toFixed(3));
+  }
+
+  function performanceDifference(record, value) {
+    const raw = record.lower_is_better
+      ? (Number(record.record_value) - value) / Number(record.record_value) * 100
+      : (value - Number(record.record_value)) / Number(record.record_value) * 100;
+    return `${raw > 0 ? "+" : ""}${raw.toFixed(1)}%`;
+  }
+
+  function renderHallOfFame() {
+    const records = [...state.hallOfFame].sort((a, b) =>
+      Number(a.record_year) - Number(b.record_year) || Number(a.sort_order) - Number(b.sort_order)
+    );
+    if (!records.length) return `<div class="notice">Die Hall-of-Fame-Daten sind noch nicht verfügbar.</div>`;
+    const currentYear = new Date().getFullYear();
+    return `
+      <section class="panel">
+        <h2>Rekorde nach längster Legacy</h2>
+        <p class="help">Legacy wird in ganzen Jahren ab dem Anlassjahr berechnet (Stand ${currentYear}).</p>
+        <div class="performance-table-wrap">
+          <table class="performance-table">
+            <thead><tr><th>Disziplin</th><th>Bestmarke</th><th>Turner</th><th>Anlass</th><th>Legacy</th></tr></thead>
+            <tbody>${records.map((record) => {
+              const legacy = recordLegacy(record);
+              return `<tr>
+                <td>${escapeHtml(record.discipline)}</td>
+                <td><strong>${escapeHtml(record.record_display)}</strong></td>
+                <td>${escapeHtml(record.record_holder)}</td>
+                <td>${escapeHtml(`${record.event} ${record.record_year}`)}</td>
+                <td class="legacy">${legacy} ${legacy === 1 ? "Jahr" : "Jahre"} · seit ${record.record_year}</td>
+              </tr>`;
+            }).join("")}</tbody>
+          </table>
+        </div>
+      </section>`;
+  }
+
+  function renderPerformanceFilters() {
+    const { trainings, start, end } = performanceRange();
+    const selectedDisciplineId = state.performanceDisciplineId || state.hallOfFame[0]?.id;
+    if (!trainings.length || !state.hallOfFame.length) {
+      return `<div class="notice">Für die Trainingsauswertung fehlen Trainings oder Disziplinen.</div>`;
+    }
+    return `
+      <form id="performance-filter-form" class="panel">
+        <h2>Auswertung wählen</h2>
+        <label class="field"><span>Disziplin</span>
+          <select name="discipline_id">${state.hallOfFame.map((record) => `
+            <option value="${escapeHtml(record.id)}" ${record.id === selectedDisciplineId ? "selected" : ""}>${escapeHtml(record.discipline)}</option>`).join("")}</select>
+        </label>
+        <div class="range-grid">
+          <div class="range-field">
+            <label for="range-start">Von: ${escapeHtml(dateLabel(trainings[start]?.training_date))}</label>
+            <input id="range-start" name="start_index" type="range" min="0" max="${trainings.length - 1}" step="1" value="${start}">
+          </div>
+          <div class="range-field">
+            <label for="range-end">Bis: ${escapeHtml(dateLabel(trainings[end]?.training_date))}</label>
+            <input id="range-end" name="end_index" type="range" min="0" max="${trainings.length - 1}" step="1" value="${end}">
+          </div>
+        </div>
+        <button class="button" type="submit">Werte anzeigen</button>
+      </form>`;
+  }
+
+  function renderTrainingValueEntry() {
+    if (!state.isAdmin) return "";
+    const trainings = [...state.trainings].sort((a, b) => a.training_date.localeCompare(b.training_date));
+    const records = state.hallOfFame;
+    if (!trainings.length || !records.length) return "";
+    const trainingId = state.entryTrainingId || trainings[0].id;
+    const disciplineId = state.entryDisciplineId || records[0].id;
+    const record = records.find((item) => item.id === disciplineId) || records[0];
+    const existing = new Map(state.trainingValues
+      .filter((item) => item.training_id === trainingId && item.discipline_id === record.id)
+      .map((item) => [item.athlete_id, item]));
+    const athletes = state.athletes
+      .filter((athlete) => athlete.active)
+      .sort((a, b) => a.name.localeCompare(b.name, "de"));
+    return `
+      <section class="panel">
+        <h2>Trainingswerte eintragen</h2>
+        <p class="help">Nur Admins können Werte erfassen. Leere Felder lassen bestehende Einträge unverändert. Zeiten im Format MM:SS:Hundertstel eingeben, zum Beispiel 02:08:82.</p>
+        <form id="entry-selection-form" class="form-grid">
+          <label class="field"><span>Training</span>
+            <select name="training_id">${trainings.map((training) => `
+              <option value="${escapeHtml(training.id)}" ${training.id === trainingId ? "selected" : ""}>${escapeHtml(dateLabel(training.training_date))}</option>`).join("")}</select>
+          </label>
+          <label class="field"><span>Disziplin</span>
+            <select name="discipline_id">${records.map((item) => `
+              <option value="${escapeHtml(item.id)}" ${item.id === record.id ? "selected" : ""}>${escapeHtml(item.discipline)}</option>`).join("")}</select>
+          </label>
+          <div class="field"><span>&nbsp;</span><button class="button-secondary" type="submit">Sportlerliste laden</button></div>
+        </form>
+        <form id="training-value-form">
+          <input type="hidden" name="training_id" value="${escapeHtml(trainingId)}">
+          <input type="hidden" name="discipline_id" value="${escapeHtml(record.id)}">
+          <div class="value-entry-list">${athletes.map((athlete) => {
+            const current = existing.get(athlete.id);
+            const value = current
+              ? record.value_format === "clock" ? formatClockTime(current.value) : String(current.value)
+              : "";
+            const isClock = record.value_format === "clock";
+            return `<label class="value-entry-row">
+              <span>${escapeHtml(athlete.name)}</span>
+              <input name="value-${escapeHtml(athlete.id)}" type="${isClock ? "text" : "number"}"
+                ${isClock ? 'inputmode="decimal" placeholder="02:08:82"' : `inputmode="decimal" min="0" step="${record.decimal_places === 0 ? "1" : "0.01"}" placeholder="${record.decimal_places === 0 ? "z. B. 47" : "z. B. 5.29"}`}
+                value="${escapeHtml(value)}">
+            </label>`;
+          }).join("")}</div>
+          <button class="button" type="submit">Werte speichern</button>
+        </form>
+      </section>`;
+  }
+
+  function renderTrainingValueRanking() {
+    const { trainings, start, end } = performanceRange();
+    const record = state.hallOfFame.find((item) => item.id === state.performanceDisciplineId)
+      || state.hallOfFame[0];
+    if (!record || !trainings.length) return "";
+    const includedTrainingIds = new Set(trainings.slice(start, end + 1).map((training) => training.id));
+    const bestByAthlete = new Map();
+    state.trainingValues
+      .filter((item) => item.discipline_id === record.id && includedTrainingIds.has(item.training_id))
+      .forEach((item) => {
+        const value = Number(item.value);
+        const current = bestByAthlete.get(item.athlete_id);
+        if (current == null || (record.lower_is_better ? value < current : value > current)) {
+          bestByAthlete.set(item.athlete_id, value);
+        }
+      });
+    const athletes = state.athletes.filter((athlete) => athlete.active);
+    const ranked = athletes.map((athlete) => ({ athlete, value: bestByAthlete.get(athlete.id) ?? null }))
+      .sort((a, b) => {
+        if (a.value == null && b.value != null) return 1;
+        if (b.value == null && a.value != null) return -1;
+        if (a.value == null) return a.athlete.name.localeCompare(b.athlete.name, "de");
+        const difference = record.lower_is_better ? a.value - b.value : b.value - a.value;
+        return difference || a.athlete.name.localeCompare(b.athlete.name, "de");
+      });
+    const legacy = recordLegacy(record);
+    let rank = 0;
+    const rows = ranked.map(({ athlete, value }) => {
+      const currentRank = value == null ? null : ++rank;
+      return `<tr class="${currentRank != null && currentRank <= 4 ? "top-four" : ""}">
+        <td>${currentRank == null ? "–" : `${currentRank}.`}</td>
+        <td>${escapeHtml(athlete.name)}</td>
+        <td>${value == null ? "–" : `<strong>${escapeHtml(formatPerformanceValue(value, record))}</strong><small>Abweichung zum Rekord: ${escapeHtml(performanceDifference(record, value))}</small>`}</td>
+      </tr>`;
+    }).join("");
+    const hasValues = ranked.some((item) => item.value != null);
+    return `
+      <section class="panel">
+        <h2>${escapeHtml(record.discipline)} · Bestwerte</h2>
+        <div class="performance-record">
+          <span>Hall-of-Fame-Rekord</span>
+          <strong>${escapeHtml(record.record_display)}</strong>
+          <p class="help">${escapeHtml(record.record_holder)} · ${escapeHtml(`${record.event} ${record.record_year}`)} · Legacy ${legacy} ${legacy === 1 ? "Jahr" : "Jahre"}</p>
+        </div>
+        <p class="help">Die Abweichung ist richtungsbereinigt: Ein Plus bedeutet besser als der Rekord; bei Laufzeiten ist eine kürzere Zeit besser.</p>
+        ${hasValues ? "" : `<p class="help">Für diese Disziplin und den gewählten Zeitraum sind noch keine Werte eingetragen.</p>`}
+        <div class="performance-table-wrap">
+          <table class="performance-table">
+            <thead><tr><th>Rang</th><th>Name</th><th>Wert</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </section>`;
+  }
+
+  function renderPerformance() {
+    const tab = state.performanceTab;
+    app.innerHTML = `
+      ${displayNotice()}
+      <div class="section-heading">
+        <div><p class="eyebrow">TV Güttingen</p><h1>Leistungen</h1></div>
+        <button class="button-secondary" type="button" data-action="home">Startseite</button>
+      </div>
+      <nav class="tabs performance-tabs" aria-label="Leistungsansichten">
+        <button class="button-secondary tab ${tab === "hof" ? "active" : ""}" type="button" data-action="performance-tab" data-tab="hof">Hall of Fame</button>
+        <button class="button-secondary tab ${tab === "values" ? "active" : ""}" type="button" data-action="performance-tab" data-tab="values">Trainingswerte</button>
+      </nav>
+      ${tab === "hof" ? renderHallOfFame() : `
+        ${renderPerformanceFilters()}
+        ${renderTrainingValueEntry()}
+        ${renderTrainingValueRanking()}`}`;
+  }
+
   function render() {
     setAccountArea();
     if (!state.client) return renderConfig();
@@ -515,6 +773,7 @@
       app.innerHTML = renderSportler();
       return;
     }
+    if (state.route === "performance") return renderPerformance();
     if (state.route === "round") {
       app.innerHTML = renderRound();
       return;
@@ -533,9 +792,11 @@
       state.client.from("picks").select("*").order("pick_order"),
       state.client.from("matches").select("*").order("played_at"),
       state.client.from("match_results").select("*"),
-      state.client.from("player_points").select("*")
+      state.client.from("player_points").select("*"),
+      state.client.from("hall_of_fame_records").select("*").order("record_year"),
+      state.client.from("training_values").select("*")
     ]);
-    const [athletes, trainings, attendance, rounds, teams, teamMembers, picks, matches, matchResults, playerPoints] =
+    const [athletes, trainings, attendance, rounds, teams, teamMembers, picks, matches, matchResults, playerPoints, hallOfFame, trainingValues] =
       queries.map(must);
     Object.assign(state, {
       athletes,
@@ -547,7 +808,9 @@
       picks,
       matches,
       matchResults,
-      playerPoints
+      playerPoints,
+      hallOfFame,
+      trainingValues
     });
   }
 
@@ -683,6 +946,13 @@
       } else if (action === "open-sportler") {
         state.route = "sportler";
         state.trainingId = null;
+        render();
+      } else if (action === "open-performance") {
+        state.route = "performance";
+        state.performanceTab = button.dataset.tab === "values" ? "values" : "hof";
+        render();
+      } else if (action === "performance-tab") {
+        state.performanceTab = button.dataset.tab === "values" ? "values" : "hof";
         render();
       } else if (action === "admin-tab") {
         state.adminTab = button.dataset.tab;
@@ -850,6 +1120,52 @@
         must(result);
         await refresh();
         showMessage("Resultat gespeichert und individuelle Sieg-Punkte gutgeschrieben.");
+      } else if (form.id === "performance-filter-form") {
+        const formData = new FormData(form);
+        const start = Number(formData.get("start_index"));
+        const end = Number(formData.get("end_index"));
+        state.performanceDisciplineId = String(formData.get("discipline_id"));
+        state.performanceStartIndex = Math.min(start, end);
+        state.performanceEndIndex = Math.max(start, end);
+        render();
+      } else if (form.id === "entry-selection-form") {
+        const formData = new FormData(form);
+        state.entryTrainingId = String(formData.get("training_id"));
+        state.entryDisciplineId = String(formData.get("discipline_id"));
+        render();
+      } else if (form.id === "training-value-form") {
+        if (!state.isAdmin) throw new Error("Nur freigeschaltete Admins dürfen Trainingswerte erfassen.");
+        const formData = new FormData(form);
+        const trainingId = String(formData.get("training_id"));
+        const disciplineId = String(formData.get("discipline_id"));
+        const record = state.hallOfFame.find((item) => item.id === disciplineId);
+        if (!record) throw new Error("Die gewählte Disziplin ist nicht verfügbar.");
+        const values = state.athletes
+          .filter((athlete) => athlete.active)
+          .map((athlete) => ({
+            athlete,
+            raw: String(formData.get(`value-${athlete.id}`) || "").trim()
+          }))
+          .filter((entry) => entry.raw)
+          .map(({ athlete, raw }) => ({
+            training_id: trainingId,
+            athlete_id: athlete.id,
+            discipline_id: disciplineId,
+            value: parsePerformanceInput(raw, record),
+            updated_by: state.session.user.id,
+            updated_at: new Date().toISOString()
+          }));
+        if (!values.length) throw new Error("Gib mindestens einen Trainingswert ein.");
+        must(await state.client.from("training_values").upsert(values, {
+          onConflict: "training_id,athlete_id,discipline_id"
+        }));
+        state.entryTrainingId = trainingId;
+        state.entryDisciplineId = disciplineId;
+        state.performanceDisciplineId = disciplineId;
+        state.route = "performance";
+        state.performanceTab = "values";
+        await refresh();
+        showMessage(`${values.length} Trainingswert${values.length === 1 ? "" : "e"} gespeichert.`);
       }
     } catch (error) {
       showError(error);

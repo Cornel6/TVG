@@ -1,4 +1,4 @@
-const CACHE_NAME = "tvg-teamwahl-v1";
+const CACHE_NAME = "tvg-teamwahl-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,7 +6,8 @@ const APP_SHELL = [
   "./config.js",
   "./app.js",
   "./manifest.webmanifest",
-  "./icon.svg"
+  "./icon.svg",
+  "./tvg-logo.svg"
 ];
 
 self.addEventListener("install", (event) => {

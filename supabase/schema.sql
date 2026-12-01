@@ -85,6 +85,32 @@ create table if not exists public.player_points (
     primary key (match_id, athlete_id)
 );
 
+create table if not exists public.hall_of_fame_records (
+    id text primary key,
+    discipline text not null unique,
+    record_value numeric(12, 2) not null check (record_value > 0),
+    record_display text not null,
+    unit text not null,
+    value_format text not null check (value_format in ('decimal', 'clock', 'integer')),
+    decimal_places smallint not null default 2 check (decimal_places between 0 and 3),
+    lower_is_better boolean not null default false,
+    record_holder text not null,
+    event text not null,
+    record_year smallint not null,
+    sort_order smallint not null
+);
+
+create table if not exists public.training_values (
+    id uuid primary key default gen_random_uuid(),
+    training_id uuid not null references public.trainings(id) on delete cascade,
+    athlete_id uuid not null references public.athletes(id) on delete cascade,
+    discipline_id text not null references public.hall_of_fame_records(id),
+    value numeric(12, 3) not null check (value > 0),
+    updated_by uuid references auth.users(id) on delete set null,
+    updated_at timestamptz not null default now(),
+    unique (training_id, athlete_id, discipline_id)
+);
+
 create or replace function public.is_admin()
 returns boolean
 language sql
@@ -110,15 +136,18 @@ alter table public.picks enable row level security;
 alter table public.matches enable row level security;
 alter table public.match_results enable row level security;
 alter table public.player_points enable row level security;
+alter table public.hall_of_fame_records enable row level security;
+alter table public.training_values enable row level security;
 
 grant usage on schema public to anon, authenticated;
 grant select on public.athletes, public.trainings, public.attendance, public.rounds,
     public.teams, public.team_members, public.picks, public.matches, public.match_results,
-    public.player_points to anon, authenticated;
+    public.player_points, public.hall_of_fame_records, public.training_values to anon, authenticated;
 grant select on public.admins to authenticated;
 grant insert, update, delete on public.athletes, public.trainings, public.attendance,
     public.rounds, public.teams, public.team_members, public.matches, public.match_results
     to authenticated;
+grant insert, update, delete on public.training_values to authenticated;
 
 drop policy if exists "Public can read athletes" on public.athletes;
 create policy "Public can read athletes" on public.athletes
@@ -187,6 +216,16 @@ create policy "Admins manage match results" on public.match_results
 drop policy if exists "Public can read player points" on public.player_points;
 create policy "Public can read player points" on public.player_points
     for select to anon, authenticated using (true);
+
+drop policy if exists "Public can read hall of fame records" on public.hall_of_fame_records;
+create policy "Public can read hall of fame records" on public.hall_of_fame_records
+    for select to anon, authenticated using (true);
+drop policy if exists "Public can read training values" on public.training_values;
+create policy "Public can read training values" on public.training_values
+    for select to anon, authenticated using (true);
+drop policy if exists "Admins manage training values" on public.training_values;
+create policy "Admins manage training values" on public.training_values
+    for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 create or replace function public.set_training_attendance(
     p_training_id uuid,
@@ -583,3 +622,30 @@ insert into public.trainings (name, training_date) values
     ('Training Freitag · 25.12.2026', date '2026-12-25'),
     ('Training Mittwoch · 30.12.2026', date '2026-12-30')
 on conflict (training_date) do nothing;
+
+insert into public.hall_of_fame_records
+    (id, discipline, record_value, record_display, unit, value_format, decimal_places, lower_is_better, record_holder, event, record_year, sort_order)
+values
+    ('100m', '100 m', 11.75, '11:75 s', 's', 'decimal', 2, true, 'Christian Gertsch', 'LMM', 2018, 1),
+    ('weitsprung', 'Weitsprung', 6.22, '6.22 Meter', 'm', 'decimal', 2, false, 'Christian Gertsch', 'TGM', 2017, 2),
+    ('hochsprung', 'Hochsprung', 1.80, '1.80 Meter', 'm', 'decimal', 2, false, 'Christian Gertsch', 'TGM', 2018, 3),
+    ('kugelstossen', 'Kugelstossen', 13.59, '13.59 Meter', 'm', 'decimal', 2, false, 'Roger Hanselmann', 'Roggwil', 2014, 4),
+    ('1000m', '1000 m', 171.24, '02:51:24', 's', 'clock', 2, true, 'Cornel Stocker', 'KTF', 2022, 5),
+    ('wurf', 'Wurf', 67.63, '67.63 Meter', 'm', 'decimal', 2, false, 'Roman Stocker', 'TGM', 2016, 6),
+    ('speer', 'Speer', 50.30, '50.30 Meter', 'm', 'decimal', 2, false, 'Simon Hanselmann', 'ETF', 2025, 7),
+    ('steinstossen', 'Steinstossen', 10.25, '10.25 Meter', 'm', 'decimal', 2, false, 'Christian Schum', 'GLZ', 2015, 8),
+    ('steinheben', 'Steinheben (22.5 kg)', 47, '47 Hebungen', 'Hebungen', 'integer', 0, false, 'Oliver Vogt', 'TGM', 2026, 9),
+    ('800m', '800 m', 128.82, '02:08:82', 's', 'clock', 2, true, 'Oliver Vogt', 'TKT', 2018, 10),
+    ('schleuderball', 'Schleuderball', 55.07, '55.07 Meter', 'm', 'decimal', 2, false, 'Simon Hanselmann', 'TGM', 2026, 11)
+on conflict (id) do update set
+    discipline = excluded.discipline,
+    record_value = excluded.record_value,
+    record_display = excluded.record_display,
+    unit = excluded.unit,
+    value_format = excluded.value_format,
+    decimal_places = excluded.decimal_places,
+    lower_is_better = excluded.lower_is_better,
+    record_holder = excluded.record_holder,
+    event = excluded.event,
+    record_year = excluded.record_year,
+    sort_order = excluded.sort_order;
