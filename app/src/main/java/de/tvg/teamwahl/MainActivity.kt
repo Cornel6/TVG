@@ -167,7 +167,7 @@ private fun TeamwahlApp(database: TeamDatabase, preferences: android.content.Sha
                 )
             }
             AppRole.TEAMLEADER -> {
-                RoleHeader("Teamleader", onBack = { role = null })
+                RoleHeader("Sportler", onBack = { role = null })
                 val trainingId = selectedTrainingId
                 if (trainingId == null) {
                     TrainingListScreen(
@@ -204,8 +204,8 @@ private fun RoleSelectionScreen(onAdmin: () -> Unit, onTeamleader: () -> Unit) {
     }
     Button(onClick = onTeamleader, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column {
-            Text("Teamleader", fontWeight = FontWeight.Bold)
-            Text("Anonyme Spieler auswählen und Teams zusammenstellen")
+            Text("Sportler", fontWeight = FontWeight.Bold)
+            Text("Als Teamleader anonyme Spieler auswählen und Teams zusammenstellen")
         }
     }
 }
