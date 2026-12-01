@@ -1,0 +1,43 @@
+
+name: TVG Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository laden
+        uses: actions/checkout@v4
+
+      - name: Java 17 installieren
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK einrichten
+        uses: android-actions/setup-android@v3
+
+      - name: Gradle einrichten
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Android SDK installieren
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: TVG APK bauen
+        run: gradle assembleDebug
+
+      - name: APK speichern
+        uses: actions/upload-artifact@v4
+        with:
+          name: TVG-Android
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
