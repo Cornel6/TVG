@@ -11,6 +11,7 @@
     adminTab: "roster",
     trainingId: null,
     roundId: null,
+    profileAthleteId: null,
     roundOrigin: "sportler",
     editingAthleteId: null,
     notice: "",
@@ -27,10 +28,9 @@
     playerPoints: [],
     hallOfFame: [],
     trainingValues: [],
-    performanceTab: "hof",
+    profileAthleteId: null,
     performanceDisciplineId: null,
     performanceStartIndex: 0,
-    performanceEndIndex: null,
     performanceAthleteId: null,
     entryTrainingId: null
   };
@@ -192,6 +192,16 @@
   }
 
   function renderHome() {
+    const today = localDateKey();
+    const trainings = [...state.trainings].sort((a, b) => a.training_date.localeCompare(b.training_date));
+    const pastTrainings = trainings
+      .filter((training) => training.training_date < today)
+      .slice(-3);
+    const nextTraining = trainings.find((training) => training.training_date >= today);
+    const featuredTrainings = [
+      ...pastTrainings,
+      ...(nextTraining ? [nextTraining] : [])
+    ];
     app.innerHTML = `
       ${displayNotice()}
       <section class="hero">
@@ -211,11 +221,22 @@
           <strong>Teams erstellen</strong>
           <span>Teams anhand der Anwesenheit bilden und die Teammaster auswählen.</span>
         </button>
-        <button class="role-card" type="button" data-action="open-performance" data-tab="values">
+        <button class="role-card" type="button" data-action="open-performance">
           <strong>Trainingswerte</strong>
           <span>Trainingswerte erfassen und Ranglisten sowie Verläufe ansehen.</span>
         </button>
-      </div>`;
+        <button class="role-card" type="button" data-action="open-player-profiles">
+          <strong>Spielerprofile</strong>
+          <span>Trainingswerte, Ranglisten, Trainingsbesuche und Rekorde ansehen.</span>
+        </button>
+      </div>
+      <section>
+        <div class="section-heading"><h2>Letzte 3 Trainings und nächstes Training</h2></div>
+        ${featuredTrainings.length ? `<div class="training-list">${featuredTrainings.map((training) => `
+          <div class="training-row training-${trainingDateStatus(training)}">
+            <div><strong>${escapeHtml(training.name)}</strong><p>${escapeHtml(trainingLabel(training))} ${trainingStatusBadge(training, training.id === nextTraining?.id)}</p></div>
+          </div>`).join("")}</div>` : `<p class="muted">Noch keine Trainings angelegt.</p>`}
+      </section>`;
   }
 
   function renderLogin() {
@@ -410,6 +431,12 @@
     const isAttendance = mode === "attendance";
     const title = isAttendance ? "Anwesenheit" : "Teams erstellen";
     const action = isAttendance ? "open-attendance-training" : "open-team-training";
+    const trainings = [...state.trainings]
+      .sort((a, b) => a.training_date.localeCompare(b.training_date));
+    const trainingsWithAttendance = new Set(state.attendance.map((row) => row.training_id));
+    const availableTrainings = isAttendance
+      ? trainings
+      : trainings.filter((training) => trainingsWithAttendance.has(training.id));
     return `
       ${displayNotice()}
       <div class="section-heading">
@@ -417,13 +444,14 @@
         <button class="button-secondary" type="button" data-action="home">Startseite</button>
       </div>
       <p class="help">${isAttendance ? "Wähle ein Training und trage ein, wer anwesend war oder sein wird." : "Wähle ein Training. Die Teams werden anhand der dort erfassten Anwesenheit erstellt."}</p>
-      <div class="training-list">${[...state.trainings]
-        .sort((a, b) => a.training_date.localeCompare(b.training_date))
-        .map((training) => `
+      ${availableTrainings.length ? `<div class="training-list">${availableTrainings.map((training) => `
           <div class="training-row training-${trainingDateStatus(training)}">
             <div><strong>${escapeHtml(training.name)}</strong><p>${escapeHtml(dateLabel(training.training_date))} ${trainingStatusBadge(training)}</p></div>
             <button class="button-secondary small-button" type="button" data-action="${action}" data-id="${escapeHtml(training.id)}">Auswählen</button>
-          </div>`).join("")}</div>`;
+          </div>`).join("")}</div>` : `<section class="panel">
+        <p class="muted">Es gibt noch keine Trainings mit gespeicherter Anwesenheit.</p>
+        <button class="button" type="button" data-action="open-attendance">Zur Anwesenheit</button>
+      </section>`}`;
   }
 
   function renderAttendance() {
@@ -633,14 +661,13 @@
   }
 
   function performanceRange() {
-    const trainings = [...state.trainings].sort((a, b) => a.training_date.localeCompare(b.training_date));
+    const today = localDateKey();
+    const trainings = [...state.trainings]
+      .filter((training) => training.training_date <= today)
+      .sort((a, b) => a.training_date.localeCompare(b.training_date));
     const lastIndex = Math.max(0, trainings.length - 1);
-    let start = Math.max(0, Math.min(Number(state.performanceStartIndex) || 0, lastIndex));
-    let end = state.performanceEndIndex == null
-      ? lastIndex
-      : Math.max(0, Math.min(Number(state.performanceEndIndex) || 0, lastIndex));
-    if (start > end) [start, end] = [end, start];
-    return { trainings, start, end };
+    const start = Math.max(0, Math.min(Number(state.performanceStartIndex) || 0, lastIndex));
+    return { trainings, start, end: lastIndex };
   }
 
   function recordLegacy(record) {
@@ -737,29 +764,29 @@
   }
 
   function renderRankingDateFilters() {
-    const { trainings, start, end } = performanceRange();
+    const { trainings, start } = performanceRange();
     if (!trainings.length) return `<div class="notice">Für die Rangliste sind keine Trainings verfügbar.</div>`;
     return `
-      <form id="performance-filter-form" class="panel">
+      <section class="panel">
         <h2>Zeitraum der Rangliste</h2>
-        <div class="range-grid">
-          <div class="range-field">
-            <label for="range-start">Von: ${escapeHtml(dateLabel(trainings[start]?.training_date))}</label>
-            <input id="range-start" name="start_index" type="range" min="0" max="${trainings.length - 1}" step="1" value="${start}">
-          </div>
-          <div class="range-field">
-            <label for="range-end">Bis: ${escapeHtml(dateLabel(trainings[end]?.training_date))}</label>
-            <input id="range-end" name="end_index" type="range" min="0" max="${trainings.length - 1}" step="1" value="${end}">
-          </div>
+        <div class="range-field">
+          <label for="range-start">Von: ${escapeHtml(dateLabel(trainings[start]?.training_date))}</label>
+          <input id="range-start" name="start_index" type="range" min="0" max="${trainings.length - 1}" step="1" value="${start}">
         </div>
-        <button class="button" type="submit">Rangliste anzeigen</button>
-      </form>`;
+        <p class="help">Bis: ${escapeHtml(dateLabel(localDateKey()))} (heute)</p>
+      </section>`;
   }
 
   function renderTrainingValueEntry() {
-    const trainings = [...state.trainings].sort((a, b) => a.training_date.localeCompare(b.training_date));
+    const trainingsWithAttendance = new Set(state.attendance.map((row) => row.training_id));
+    const trainings = state.trainings
+      .filter((training) => trainingsWithAttendance.has(training.id))
+      .sort((a, b) => a.training_date.localeCompare(b.training_date));
     const records = state.hallOfFame;
-    if (!trainings.length || !records.length) return "";
+    if (!records.length) return "";
+    if (!trainings.length) {
+      return `<section class="panel"><h2>Trainingswerte eintragen</h2><p class="muted">Erfasse zuerst die Anwesenheit für ein Training. Danach erscheint es hier zur Werteingabe.</p></section>`;
+    }
     const trainingId = trainings.some((training) => training.id === state.entryTrainingId)
       ? state.entryTrainingId
       : trainings[0].id;
@@ -768,16 +795,17 @@
     const attendanceIds = new Set(state.attendance
       .filter((row) => row.training_id === trainingId)
       .map((row) => row.athlete_id));
+    const existing = state.trainingValues.filter((item) =>
+      item.training_id === trainingId && item.discipline_id === record.id
+    );
+    const existingAthleteIds = new Set(existing.map((item) => item.athlete_id));
     const athletes = state.athletes
-      .filter((athlete) => attendanceIds.has(athlete.id))
+      .filter((athlete) => attendanceIds.has(athlete.id) || existingAthleteIds.has(athlete.id))
       .sort((a, b) => a.name.localeCompare(b.name, "de"));
-    const existing = new Map(state.trainingValues
-      .filter((item) => item.training_id === trainingId && item.discipline_id === record.id)
-      .map((item) => [item.athlete_id, item]));
     return `
       <section class="panel">
         <h2>Trainingswerte eintragen</h2>
-        <p class="help">Alle dürfen Trainingswerte erfassen oder aktualisieren. Leere Felder lassen bestehende Einträge unverändert. Zeiten im Format MM:SS:Hundertstel eingeben, zum Beispiel 02:08:82.</p>
+        <p class="help">Bereits gespeicherte Werte sind vorausgefüllt und werden unverändert nicht erneut gespeichert. Zeiten im Format MM:SS:Hundertstel eingeben, zum Beispiel 02:08:82.</p>
         <label class="field"><span>Training</span>
             <select id="entry-training-select" name="training_id">${trainings.map((training) => `
               <option value="${escapeHtml(training.id)}" ${training.id === trainingId ? "selected" : ""}>${escapeHtml(training.name)} · ${escapeHtml(dateLabel(training.training_date))} · ${trainingDateStatus(training) === "past" ? "Vergangen" : trainingDateStatus(training) === "today" ? "Heute" : "Zukünftig"}</option>`).join("")}</select>
@@ -787,7 +815,7 @@
             <input type="hidden" name="training_id" value="${escapeHtml(trainingId)}">
             <input type="hidden" name="discipline_id" value="${escapeHtml(record.id)}">
             <div class="value-entry-list">${athletes.map((athlete) => {
-              const current = existing.get(athlete.id);
+              const current = existing.find((item) => item.athlete_id === athlete.id);
               const value = current
                 ? record.value_format === "clock" ? formatClockTime(current.value) : String(current.value)
                 : "";
@@ -795,12 +823,12 @@
               return `<label class="value-entry-row">
                 <span>${escapeHtml(athlete.name)}</span>
                 <input name="value-${escapeHtml(athlete.id)}" type="${isClock ? "text" : "number"}"
-                  ${isClock ? 'inputmode="decimal" placeholder="02:08:82"' : `inputmode="decimal" min="0" step="${record.decimal_places === 0 ? "1" : "0.01"}" placeholder="${record.decimal_places === 0 ? "z. B. 47" : "z. B. 5.29"}`}
+                  ${isClock ? 'inputmode="decimal" placeholder="02:08:82"' : `inputmode="decimal" min="0" step="${record.decimal_places === 0 ? "1" : "0.001"}" placeholder="${record.decimal_places === 0 ? "z. B. 47" : "z. B. 5.29"}"`}
                   value="${escapeHtml(value)}">
               </label>`;
             }).join("")}</div>
             <button class="button" type="submit">Werte speichern</button>
-          </form>` : `<p class="muted">Für dieses Training sind noch keine Sportler als anwesend erfasst.</p>`}
+          </form>`           : `<p class="muted">Für dieses Training sind noch keine Sportler als anwesend erfasst oder Trainingswerte gespeichert.</p>`}
       </section>`;
   }
 
@@ -895,24 +923,141 @@
       </section>`;
   }
 
+  function bestValueForAthlete(athleteId, record) {
+    const values = state.trainingValues
+      .filter((item) => item.athlete_id === athleteId && item.discipline_id === record.id)
+      .map((item) => Number(item.value));
+    if (!values.length) return null;
+    return values.reduce((best, value) =>
+      record.lower_is_better ? Math.min(best, value) : Math.max(best, value)
+    );
+  }
+
+  function renderPlayerProfiles() {
+    const athletes = [...state.athletes].sort((a, b) => a.name.localeCompare(b.name, "de"));
+    const athlete = athletes.find((item) => item.id === state.profileAthleteId);
+    if (!athlete) {
+      return `
+        ${displayNotice()}
+        <div class="section-heading">
+          <div><p class="eyebrow">TV Güttingen</p><h1>Spielerprofile</h1></div>
+          <button class="button-secondary" type="button" data-action="home">Startseite</button>
+        </div>
+        <div class="athlete-list">${athletes.map((item) => `
+          <article class="athlete-row">
+            <div><strong>${escapeHtml(item.name)}${item.active ? "" : " · inaktiv"}</strong></div>
+            <button class="button-secondary small-button" type="button" data-action="open-player-profile" data-id="${escapeHtml(item.id)}">Profil ansehen</button>
+          </article>`).join("")}</div>`;
+    }
+
+    const trainingsById = new Map(state.trainings.map((training) => [training.id, training]));
+    const records = [...state.hallOfFame].sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
+    const hallOfFameEntries = records.filter((record) =>
+      record.record_holder.trim().toLocaleLowerCase("de")
+      === athlete.name.trim().toLocaleLowerCase("de")
+    );
+    const visits = state.attendance
+      .filter((entry) => entry.athlete_id === athlete.id && trainingsById.has(entry.training_id))
+      .map((entry) => trainingsById.get(entry.training_id))
+      .sort((a, b) => b.training_date.localeCompare(a.training_date));
+    const valueHistory = state.trainingValues
+      .filter((entry) => entry.athlete_id === athlete.id
+        && trainingsById.has(entry.training_id)
+        && records.some((record) => record.id === entry.discipline_id))
+      .map((entry) => ({
+        training: trainingsById.get(entry.training_id),
+        record: records.find((record) => record.id === entry.discipline_id),
+        value: Number(entry.value)
+      }))
+      .sort((a, b) =>
+        b.training.training_date.localeCompare(a.training.training_date)
+        || a.record.discipline.localeCompare(b.record.discipline, "de")
+      );
+    const rankingRows = records.map((record) => {
+      const ranked = state.athletes
+        .filter((item) => item.active)
+        .map((item) => ({ athlete: item, value: bestValueForAthlete(item.id, record) }))
+        .filter((item) => item.value != null)
+        .sort((a, b) => {
+          const difference = record.lower_is_better ? a.value - b.value : b.value - a.value;
+          return difference || a.athlete.name.localeCompare(b.athlete.name, "de");
+        });
+      const rank = ranked.findIndex((item) => item.athlete.id === athlete.id);
+      const best = bestValueForAthlete(athlete.id, record);
+      return `<tr>
+        <td>${escapeHtml(record.discipline)}</td>
+        <td>${rank < 0 ? "–" : `${rank + 1}. von ${ranked.length}`}</td>
+        <td>${best == null ? "–" : `<strong>${escapeHtml(formatPerformanceValue(best, record))}</strong>`}</td>
+      </tr>`;
+    }).join("");
+
+    return `
+      ${displayNotice()}
+      <div class="section-heading">
+        <div><p class="eyebrow">Spielerprofil</p><h1>${escapeHtml(athlete.name)}</h1></div>
+        <button class="button-secondary" type="button" data-action="back-player-profiles">Zurück zu Spielerprofilen</button>
+      </div>
+      <section class="panel">
+        <h2>Rangliste aller Disziplinen</h2>
+        <div class="performance-table-wrap">
+          <table class="performance-table">
+            <thead><tr><th>Disziplin</th><th>Rang</th><th>Bestwert</th></tr></thead>
+            <tbody>${rankingRows}</tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Hall-of-Fame-Einträge</h2>
+        ${hallOfFameEntries.length ? `<div class="performance-table-wrap">
+          <table class="performance-table">
+            <thead><tr><th>Disziplin</th><th>Rekord</th><th>Anlass</th><th>Legacy</th></tr></thead>
+            <tbody>${hallOfFameEntries.map((record) => {
+              const legacy = recordLegacy(record);
+              return `<tr>
+                <td>${escapeHtml(record.discipline)}</td>
+                <td><strong>${escapeHtml(record.record_display)}</strong></td>
+                <td>${escapeHtml(`${record.event} ${record.record_year}`)}</td>
+                <td>${legacy} ${legacy === 1 ? "Jahr" : "Jahre"}</td>
+              </tr>`;
+            }).join("")}</tbody>
+          </table>
+        </div>` : `<p class="muted">Für ${escapeHtml(athlete.name)} sind keine Hall-of-Fame-Rekorde hinterlegt.</p>`}
+      </section>
+      <section class="panel">
+        <h2>Trainingsbesuche · ${visits.length}</h2>
+        ${visits.length ? `<div class="training-list">${visits.map((training) => `
+          <div class="training-row training-${trainingDateStatus(training)}">
+            <div><strong>${escapeHtml(training.name)}</strong><p>${escapeHtml(dateLabel(training.training_date))} · ${pointsForAthlete(athlete.id, training.id)} Punkte</p></div>
+          </div>`).join("")}</div>` : `<p class="muted">Noch keine Trainingsbesuche erfasst.</p>`}
+      </section>
+      <section class="panel">
+        <h2>Trainingswerte</h2>
+        ${valueHistory.length ? `<div class="performance-table-wrap">
+          <table class="performance-table">
+            <thead><tr><th>Training</th><th>Datum</th><th>Disziplin</th><th>Wert</th></tr></thead>
+            <tbody>${valueHistory.map(({ training, record, value }) => `<tr>
+              <td>${escapeHtml(training.name)}</td>
+              <td>${escapeHtml(dateLabel(training.training_date))}</td>
+              <td>${escapeHtml(record.discipline)}</td>
+              <td><strong>${escapeHtml(formatPerformanceValue(value, record))}</strong></td>
+            </tr>`).join("")}</tbody>
+          </table>
+        </div>` : `<p class="muted">Für ${escapeHtml(athlete.name)} sind noch keine Trainingswerte erfasst.</p>`}
+      </section>`;
+  }
+
   function renderPerformance() {
-    const tab = state.performanceTab;
     app.innerHTML = `
       ${displayNotice()}
       <div class="section-heading">
-        <div><p class="eyebrow">TV Güttingen</p><h1>${tab === "hof" ? "Hall of Fame" : "Trainingswerte"}</h1></div>
+        <div><p class="eyebrow">TV Güttingen</p><h1>Trainingswerte</h1></div>
         <button class="button-secondary" type="button" data-action="home">Startseite</button>
       </div>
-      <nav class="tabs performance-tabs" aria-label="Leistungsansichten">
-        <button class="button-secondary tab ${tab === "hof" ? "active" : ""}" type="button" data-action="performance-tab" data-tab="hof">Hall of Fame</button>
-        <button class="button-secondary tab ${tab === "values" ? "active" : ""}" type="button" data-action="performance-tab" data-tab="values">Trainingswerte</button>
-      </nav>
-      ${tab === "hof" ? renderHallOfFame() : `
-        ${renderPerformanceDisciplineSelector()}
-        ${renderTrainingValueEntry()}
-        ${renderRankingDateFilters()}
-        ${renderTrainingValueRanking()}
-        ${state.performanceAthleteId ? renderTrainingValueHistory() : ""}`}`;
+      ${renderPerformanceDisciplineSelector()}
+      ${renderTrainingValueEntry()}
+      ${renderRankingDateFilters()}
+      ${renderTrainingValueRanking()}
+      ${state.performanceAthleteId ? renderTrainingValueHistory() : ""}`;
   }
 
   function render() {
@@ -927,6 +1072,10 @@
     }
     if (state.route === "teams") {
       app.innerHTML = renderTeams();
+      return;
+    }
+    if (state.route === "profiles") {
+      app.innerHTML = renderPlayerProfiles();
       return;
     }
     if (state.route === "sportler") {
@@ -1099,6 +1248,7 @@
         state.route = "home";
         state.trainingId = null;
         state.roundId = null;
+        state.profileAthleteId = null;
         render();
       } else if (action === "open-admin") {
         state.route = state.isAdmin ? "admin" : "login";
@@ -1120,11 +1270,17 @@
         render();
       } else if (action === "open-performance") {
         state.route = "performance";
-        state.performanceTab = button.dataset.tab === "values" ? "values" : "hof";
         render();
-      } else if (action === "performance-tab") {
-        state.performanceTab = button.dataset.tab === "values" ? "values" : "hof";
-        state.performanceAthleteId = null;
+      } else if (action === "open-player-profiles") {
+        state.route = "profiles";
+        state.profileAthleteId = null;
+        render();
+      } else if (action === "open-player-profile") {
+        state.route = "profiles";
+        state.profileAthleteId = button.dataset.id;
+        render();
+      } else if (action === "back-player-profiles") {
+        state.profileAthleteId = null;
         render();
       } else if (action === "show-value-history") {
         state.performanceAthleteId = button.dataset.athlete;
@@ -1243,6 +1399,10 @@
     } else if (target.matches("#entry-training-select")) {
       state.entryTrainingId = target.value;
       render();
+    } else if (target.matches("#range-start")) {
+      state.performanceStartIndex = Number(target.value);
+      state.performanceAthleteId = null;
+      render();
     }
   });
 
@@ -1355,14 +1515,6 @@
         must(result);
         await refresh();
         showMessage("Resultat gespeichert und individuelle Sieg-Punkte gutgeschrieben.");
-      } else if (formId === "performance-filter-form") {
-        const formData = new FormData(form);
-        const start = Number(formData.get("start_index"));
-        const end = Number(formData.get("end_index"));
-        state.performanceStartIndex = Math.min(start, end);
-        state.performanceEndIndex = Math.max(start, end);
-        state.performanceAthleteId = null;
-        render();
       } else if (formId === "training-value-form") {
         const formData = new FormData(form);
         const trainingId = String(formData.get("training_id"));
@@ -1372,8 +1524,14 @@
         const attendanceIds = new Set(state.attendance
           .filter((row) => row.training_id === trainingId)
           .map((row) => row.athlete_id));
+        const existingValues = state.trainingValues.filter((item) =>
+          item.training_id === trainingId && item.discipline_id === disciplineId
+        );
+        const existingAthleteIds = new Set(existingValues.map((item) => item.athlete_id));
+        const existingValueFor = (athleteId) => existingValues
+          .find((item) => item.athlete_id === athleteId)?.value;
         const values = state.athletes
-          .filter((athlete) => attendanceIds.has(athlete.id))
+          .filter((athlete) => attendanceIds.has(athlete.id) || existingAthleteIds.has(athlete.id))
           .map((athlete) => ({
             athlete,
             raw: String(formData.get(`value-${athlete.id}`) || "").trim()
@@ -1384,17 +1542,24 @@
             athlete_id: athlete.id,
             discipline_id: disciplineId,
             value: parsePerformanceInput(raw, record),
+            existingValue: existingValueFor(athlete.id)
+          }))
+          .filter((entry) => entry.existingValue == null || Number(entry.existingValue) !== entry.value)
+          .map(({ existingValue, ...entry }) => ({
+            ...entry,
             updated_by: state.session?.user?.id ?? null,
             updated_at: new Date().toISOString()
           }));
-        if (!values.length) throw new Error("Gib mindestens einen Trainingswert ein.");
+        if (!values.length) {
+          showMessage("Es gibt keine neuen oder geänderten Trainingswerte zu speichern.");
+          return;
+        }
         must(await state.client.from("training_values").upsert(values, {
           onConflict: "training_id,athlete_id,discipline_id"
         }));
         state.entryTrainingId = trainingId;
         state.performanceDisciplineId = disciplineId;
         state.route = "performance";
-        state.performanceTab = "values";
         await refresh();
         showMessage(`${values.length} Trainingswert${values.length === 1 ? "" : "e"} gespeichert.`);
       }

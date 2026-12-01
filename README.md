@@ -4,7 +4,7 @@ Die responsive Web-App/PWA für Android-Handys und Desktop-Browser wird über HT
 
 ## Web-App einrichten und veröffentlichen
 
-1. Ein Supabase-Projekt erstellen und `supabase/schema.sql` vollständig im Supabase SQL Editor ausführen. Bei einer bestehenden Installation das aktualisierte Schema erneut ausführen, damit Tabellen, RLS-Regeln und Funktionsrechte aktualisiert werden. Dabei werden 26 Aktivmitglieder, drei Profile „Mitturner 1–3“ und 13 Mittwoch-/Freitagstrainings vom 18. November bis 30. Dezember 2026 angelegt. Neue Profile starten mit neutralen Fähigkeitswerten von 50; ein Admin kann diese ändern.
+1. Ein Supabase-Projekt erstellen und `supabase/schema.sql` vollständig im Supabase SQL Editor ausführen. Bei einer bestehenden Installation das aktualisierte Schema erneut ausführen, damit Tabellen, RLS-Regeln und Funktionsrechte aktualisiert werden. Dabei werden 26 Aktivmitglieder, drei Profile „Mitturner 1–3“ und 26 Mittwoch-/Freitagstrainings vom 4. November 2026 bis 29. Januar 2027 angelegt. Neue Profile starten mit neutralen Fähigkeitswerten von 50; ein Admin kann diese ändern.
 2. In `web/config.js` die Projektwerte eintragen:
 
    ```js
@@ -31,19 +31,24 @@ Die responsive Web-App/PWA für Android-Handys und Desktop-Browser wird über HT
 
 ## Funktionen der Web-App
 
-- Die Startseite bietet genau vier Einstiege: **Als Admin weiter**, **Anwesenheit**, **Teams erstellen** und **Trainingswerte**.
+- Die Startseite bietet fünf Einstiege: **Als Admin weiter**, **Anwesenheit**, **Teams erstellen**, **Trainingswerte** und **Spielerprofile**.
+- Zusätzlich zeigt die Startseite die letzten drei Trainings und das nächste Training; vergangene und zukünftige Termine sind farblich unterschieden.
 - **Admin:** Nur der Admin kann die Fähigkeitswerte der Sportler bearbeiten.
 - **Anwesenheit:** Jede Person kann ohne Admin-Anmeldung die Teilnehmenden eines Trainings erfassen. Nach dem Start einer Teamauswahl lässt sich die Anwesenheit nicht mehr ändern.
 - **Teams erstellen:** Die Teams basieren auf den erfassten Anwesenden. Zwei bis vier anwesende Sportler können direkt namentlich als Teammaster ausgewählt werden.
+- In der Trainingsauswahl für Teams und Trainingswerte erscheinen nur Trainings mit gespeicherter Anwesenheit.
+- **Spielerprofile:** Alle Sportler können ihr öffentliches Profil mit Trainingsbesuchen, Trainingswerten, persönlichen Rängen über alle Disziplinen und Hall-of-Fame-Einträgen ansehen.
 - **Sportler:** Trainings und Teams öffnen, den Snake-Draft verfolgen und die Punkte des jeweiligen Trainings ansehen. Die Auswahlkarten zeigen vor dem Pick nur Werte; zusätzlich ist – wie gewünscht – eine Namensliste der noch freien Spieler sichtbar. Der Name eines gewählten Spielers erscheint sofort im Team.
-- **Hall of Fame:** Zeigt die elf Bestmarken der Vereinswebsite, sortiert nach längster Legacy. Da dort nur das Anlassjahr, nicht der genaue Wettkampftag angegeben ist, wird die Legacy in ganzen Jahren ab diesem Jahr berechnet.
-- **Trainingswerte:** Zuerst wird die Disziplin gewählt. Danach lassen sich für ein Training nach Datum Werte bei allen dort erfassten Anwesenden eintragen. Der Datumsbereich oberhalb der Rangliste filtert nur die angezeigten Bestwerte; ein Klick auf einen Namen zeigt den vollständigen Trainingsverlauf dieser Disziplin chronologisch. Zeiten werden für den Vergleich numerisch verarbeitet; Eingaben wie `02:08:82` stehen für Minuten, Sekunden und Hundertstel. Die ersten vier Rangplätze sind farblich hervorgehoben.
+- **Hall of Fame:** Die Vereinsrekorde werden als Vergleich oberhalb der jeweiligen Trainingswert-Rangliste angezeigt und in den passenden Spielerprofilen aufgeführt. Die Legacy wird mangels genauem Wettkampftag in ganzen Jahren ab dem Anlassjahr berechnet.
+- **Trainingswerte:** Zuerst wird die Disziplin gewählt. Danach lassen sich für ein Training mit gespeicherter Anwesenheit Werte bei den Anwesenden eintragen. Bestehende Werte sind vorausgefüllt; unveränderte Werte werden nicht erneut gespeichert. Ein Regler bestimmt das Startdatum der Rangliste, das Enddatum ist immer heute; ein Klick auf einen Namen zeigt den vollständigen Trainingsverlauf dieser Disziplin chronologisch. Zeiten werden für den Vergleich numerisch verarbeitet; Eingaben wie `02:08:82` stehen für Minuten, Sekunden und Hundertstel. Die ersten vier Rangplätze sind farblich hervorgehoben.
 - Bei 2–4 Teammaster läuft die Auswahl im Snake-Muster, z. B. A–B–C–C–B–A.
 - Ergebnisse werden je Team erfasst. Jeder Spieler des Siegerteams erhält **3 Punkte**, bei einem Gleichstand **1 Punkt**, bei einer Niederlage **0 Punkte**. Das Punktekonto und die Teambalance berücksichtigen ausschliesslich Resultate aus demselben Training; Punkte werden nicht zwischen Trainings übertragen.
 - Pro Teamrunde können mehrere Spiele mit denselben Teams erfasst werden. Erst wenn eine neue Runde angefordert wird, werden die Teams neu gemischt.
 - Nach einem gespeicherten Ergebnis kann jeder eine neue Runde anfordern. Die zufällige Verteilung versucht, die durchschnittlichen individuellen Sieg-Punkte der Teams auszugleichen.
 - Trainingswerte, Anwesenheiten, Teamauswahlen und Resultate können ohne Admin-Anmeldung bearbeitet werden. Fähigkeitswerte können nur nach einer Admin-Anmeldung geändert werden.
 - Farben und Vereinslogo der Web-App orientieren sich an der Homepage des TV Güttingen.
+
+Für eine einmalige Bereinigung vorhandener Anwesenheiten, Teams und Resultate kann `supabase/reset-training-data.sql` im Supabase SQL Editor ausgeführt werden. Trainingswerte, Trainingsplan, Sportler und Hall of Fame bleiben erhalten. Dieses Skript nicht mit `schema.sql` verwechseln und nur bei gewünschtem Datenreset ausführen.
 
 Die Mitgliederprofile wurden von [tvguettingen.ch/turnverein.html](https://www.tvguettingen.ch/turnverein.html) übernommen. Fähigkeitswerte sind keine Angaben der Website und müssen vom Admin angepasst werden.
 

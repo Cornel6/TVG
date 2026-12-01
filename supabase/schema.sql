@@ -662,6 +662,10 @@ insert into public.athletes (name) values
 on conflict (name) do nothing;
 
 insert into public.trainings (name, training_date) values
+    ('Training Mittwoch · 04.11.2026', date '2026-11-04'),
+    ('Training Freitag · 06.11.2026', date '2026-11-06'),
+    ('Training Mittwoch · 11.11.2026', date '2026-11-11'),
+    ('Training Freitag · 13.11.2026', date '2026-11-13'),
     ('Training Mittwoch · 18.11.2026', date '2026-11-18'),
     ('Training Freitag · 20.11.2026', date '2026-11-20'),
     ('Training Mittwoch · 25.11.2026', date '2026-11-25'),
@@ -674,7 +678,16 @@ insert into public.trainings (name, training_date) values
     ('Training Freitag · 18.12.2026', date '2026-12-18'),
     ('Training Mittwoch · 23.12.2026', date '2026-12-23'),
     ('Training Freitag · 25.12.2026', date '2026-12-25'),
-    ('Training Mittwoch · 30.12.2026', date '2026-12-30')
+    ('Training Mittwoch · 30.12.2026', date '2026-12-30'),
+    ('Training Freitag · 01.01.2027', date '2027-01-01'),
+    ('Training Mittwoch · 06.01.2027', date '2027-01-06'),
+    ('Training Freitag · 08.01.2027', date '2027-01-08'),
+    ('Training Mittwoch · 13.01.2027', date '2027-01-13'),
+    ('Training Freitag · 15.01.2027', date '2027-01-15'),
+    ('Training Mittwoch · 20.01.2027', date '2027-01-20'),
+    ('Training Freitag · 22.01.2027', date '2027-01-22'),
+    ('Training Mittwoch · 27.01.2027', date '2027-01-27'),
+    ('Training Freitag · 29.01.2027', date '2027-01-29')
 on conflict (training_date) do nothing;
 
 insert into public.hall_of_fame_records
