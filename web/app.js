@@ -31,6 +31,7 @@
     performanceDisciplineId: null,
     performanceStartIndex: 0,
     performanceEndIndex: null,
+    performanceAthleteId: null,
     entryTrainingId: null,
     entryDisciplineId: null
   };
@@ -102,9 +103,15 @@
       .sort((a, b) => a.name.localeCompare(b.name, "de"));
   }
 
-  function pointsForAthlete(athleteId) {
+  function pointsForAthlete(athleteId, trainingId) {
+    const roundIds = new Set(state.rounds
+      .filter((round) => round.training_id === trainingId)
+      .map((round) => round.id));
+    const matchIds = new Set(state.matches
+      .filter((match) => roundIds.has(match.round_id))
+      .map((match) => match.id));
     return state.playerPoints
-      .filter((row) => row.athlete_id === athleteId)
+      .filter((row) => row.athlete_id === athleteId && matchIds.has(row.match_id))
       .reduce((sum, row) => sum + row.points_delta, 0);
   }
 
@@ -171,7 +178,7 @@
       <section class="hero">
         <p class="eyebrow">TV Güttingen</p>
         <h1>Zusammen trainieren.<br>Fair Teams bilden.</h1>
-        <p>Trainings verwalten, Teams wählen und Spielergebnisse mit persönlichem Punktekonto festhalten.</p>
+        <p>Trainings verwalten, Teams wählen und Spielergebnisse mit Punktestand pro Training festhalten.</p>
       </section>
       <div class="grid">
         <button class="role-card" type="button" data-action="open-sportler">
@@ -256,7 +263,6 @@
             <div>
               <strong>${escapeHtml(athlete.name)}${athlete.active ? "" : " · inaktiv"}</strong>
               <p>Schnelligkeit ${athlete.speed} · Spielintelligenz ${athlete.intelligence} · Einsatz ${athlete.effort}</p>
-              <p>${pointsForAthlete(athlete.id)} Sieg-Punkte</p>
             </div>
             <div class="button-row">
               <button class="button-secondary small-button" type="button" data-action="edit-athlete" data-id="${athlete.id}">Bearbeiten</button>
@@ -317,6 +323,7 @@
       .filter((round) => round.training_id === training.id)
       .sort((a, b) => b.round_number - a.round_number)[0];
     const sortedAthletes = [...state.athletes].filter((athlete) => athlete.active).sort((a, b) => a.name.localeCompare(b.name, "de"));
+    const presentAthletes = sortedAthletes.filter((athlete) => presentIds.includes(athlete.id));
     const hasOpenRound = state.rounds.some((round) => round.training_id === training.id && round.status !== "played");
     return `
       <div class="section-heading">
@@ -348,10 +355,11 @@
           <h3>Teamleader festlegen</h3>
           <p class="help">Wähle zwei bis vier anwesende Teamleader. Danach wird automatisch im Snake-Draft abwechselnd gepickt.</p>
           <form id="leaders-form">
-            <div class="check-grid">${sortedAthletes.map((athlete) => `
-              <label class="check-row"><input type="checkbox" name="leader_ids" value="${athlete.id}" ${presentIds.includes(athlete.id) ? "" : "disabled"}>
-              <span>${escapeHtml(athlete.name)}${presentIds.includes(athlete.id) ? "" : " · nicht anwesend"}</span></label>`).join("")}</div>
-            <button class="button" type="submit" ${presentIds.length < 2 ? "disabled" : ""}>Draft starten</button>
+            <div class="check-grid">${presentAthletes.map((athlete) => `
+              <label class="check-row"><input type="checkbox" name="leader_ids" value="${athlete.id}">
+              <span>${escapeHtml(athlete.name)}</span></label>`).join("")}</div>
+            ${presentAthletes.length < 2 ? `<p class="help">Mindestens zwei aktive Sportler müssen für dieses Training als anwesend markiert sein.</p>` : ""}
+            <button class="button" type="submit" ${presentAthletes.length < 2 ? "disabled" : ""}>Draft starten</button>
           </form>
         </section>`}`;
   }
@@ -376,10 +384,7 @@
           <div><strong>${escapeHtml(training.name)}</strong><p>${escapeHtml(trainingLabel(training))}</p></div>
           <button class="button-secondary small-button" type="button" data-action="open-sportler-training" data-id="${training.id}">Öffnen</button>
         </div>`).join("")}</div>
-      <section class="panel">
-        <h2>Persönliches Punktekonto</h2>
-        ${scoreboardRows()}
-      </section>`;
+      <p class="help">Resultate und Sieg-Punkte werden jeweils nur im einzelnen Training angezeigt.</p>`;
   }
 
   function renderSportlerTraining() {
@@ -403,7 +408,7 @@
               <button class="button-secondary small-button" type="button" data-action="open-round" data-id="${round.id}" data-origin="sportler">Öffnen</button>
             </div>`).join("")}</div>
         </section>` : `<div class="notice">Der Admin hat für dieses Training noch keine Teamauswahl gestartet.</div>`}
-      <section class="panel"><h2>Punktekonto</h2>${scoreboardRows()}</section>`;
+      <section class="panel"><h2>Punktekonto · dieses Training</h2>${scoreboardRows(training.id)}</section>`;
   }
 
   function renderRound() {
@@ -419,10 +424,9 @@
       .filter((athlete) => athlete?.active);
     const currentTeam = round.mode === "draft" && round.status === "draft" ? nextDraftTeam(round.id) : null;
     const backAction = state.roundOrigin === "admin" ? "back-admin-training" : "back-sportler";
-    const match = state.matches.find((item) => item.round_id === round.id);
-    const currentResults = match
-      ? state.matchResults.filter((item) => item.match_id === match.id)
-      : [];
+    const matches = state.matches
+      .filter((item) => item.round_id === round.id)
+      .sort((a, b) => a.played_at.localeCompare(b.played_at));
     return `
       ${displayNotice()}
       <div class="section-heading">
@@ -442,7 +446,7 @@
           </article>`;
         }).join("")}</div>
       </section>
-      ${currentTeam && available.length ? `
+      ${currentTeam && available.length && state.isAdmin ? `
         <section class="panel">
           <div class="section-heading"><h2>Anonyme Auswahl</h2><span class="badge">${available.length} frei</span></div>
           <p class="help">Die Werte-Karten zeigen keinen Namen. Die Liste der freien Namen ist auf Wunsch sichtbar; nach einem Pick wird der Spieler sofort dem Team zugeordnet.</p>
@@ -458,27 +462,32 @@
           <div class="section-heading"><h3>Noch nicht gewählt · Namen sichtbar</h3></div>
           <ul class="name-chips">${available.map((athlete) => `<li>${escapeHtml(athlete.name)}</li>`).join("")}</ul>
         </section>` : ""}
-      ${round.status === "complete" && !match && state.isAdmin ? renderResultForm(round.id, teams) : ""}
-      ${match ? renderMatchSummary(match, currentResults, teams) : ""}
+      ${currentTeam && available.length && !state.isAdmin ? `<div class="notice">Die Teamauswahl wird vom Admin durchgeführt.</div>` : ""}
+      ${matches.map((match) => renderMatchSummary(
+        match,
+        state.matchResults.filter((item) => item.match_id === match.id),
+        teams
+      )).join("")}
+      ${["complete", "played"].includes(round.status) && state.isAdmin ? renderResultForm(round.id, teams, matches.length > 0) : ""}
       ${round.status === "played" && state.isAdmin ? `
         <section class="panel">
           <h2>Nächste Runde</h2>
-          <p class="help">Die Spieler werden zufällig verteilt. Die bisherigen persönlichen Sieg-Punkte bestimmen eine ausgeglichene Aufteilung.</p>
+          <p class="help">Die Spieler werden zufällig verteilt. Die bisherigen Sieg-Punkte aus diesem Training bestimmen eine ausgeglichene Aufteilung.</p>
           <button class="button" type="button" data-action="balanced-round" data-id="${training.id}">Neue Runde zufällig ausgleichen</button>
         </section>` : ""}
       ${available.length === 0 && round.status === "draft" ? `<div class="notice">Alle anwesenden Sportler sind einem Team zugeordnet.</div>` : ""}
-      <section class="panel"><h2>Punktekonto</h2>${scoreboardRows()}</section>`;
+      <section class="panel"><h2>Punktekonto · dieses Training</h2>${scoreboardRows(training.id)}</section>`;
   }
 
   function teamLeaderName(team) {
     return state.athletes.find((athlete) => athlete.id === team.leader_id)?.name || "Team";
   }
 
-  function renderResultForm(roundId, teams) {
+  function renderResultForm(roundId, teams, hasPreviousResults) {
     return `
       <section class="panel">
-        <h2>Spielresultat eintragen</h2>
-        <p class="help">Trage den Spielstand für jedes Team ein. Für einen Sieg erhält jeder Spieler +3 Punkte, bei Gleichstand +1, bei einer Niederlage 0.</p>
+        <h2>${hasPreviousResults ? "Weiteres Spielresultat eintragen" : "Spielresultat eintragen"}</h2>
+        <p class="help">Du kannst mehrere Spiele mit diesen Teams erfassen. Für jedes Resultat erhält jeder Spieler je nach Ausgang +3, +1 oder 0 Punkte.</p>
         <form id="result-form" data-round="${roundId}">
           <label class="field"><span>Sportart / Spiel</span><input name="game_name" required maxlength="100" placeholder="z. B. Fussball, Basketball"></label>
           ${teams.map((team) => `
@@ -503,10 +512,11 @@
       </section>`;
   }
 
-  function scoreboardRows() {
+  function scoreboardRows(trainingId) {
+    if (!trainingId) return `<p class="muted">Wähle ein Training, um dessen Punkte zu sehen.</p>`;
     const ranked = state.athletes
       .filter((athlete) => athlete.active)
-      .map((athlete) => ({ athlete, points: pointsForAthlete(athlete.id) }))
+      .map((athlete) => ({ athlete, points: pointsForAthlete(athlete.id, trainingId) }))
       .sort((a, b) => b.points - a.points || a.athlete.name.localeCompare(b.athlete.name, "de"));
     if (ranked.length === 0) return `<p class="muted">Noch keine Spieler-Punkte vorhanden.</p>`;
     return `<div class="score-list">${ranked.map(({ athlete, points }, index) => `
@@ -514,11 +524,17 @@
   }
 
   function renderScoreboard() {
+    const trainings = [...state.trainings].sort((a, b) => b.training_date.localeCompare(a.training_date));
     return `
       <section class="panel">
-        <h2>Individuelles Punktekonto</h2>
-        <p class="help">Sieg: 3 Punkte · Unentschieden: 1 Punkt · Niederlage: 0 Punkte.</p>
-        ${scoreboardRows()}
+        <h2>Punktekonto pro Training</h2>
+        <p class="help">Sieg: 3 Punkte · Unentschieden: 1 Punkt · Niederlage: 0 Punkte. Punkte aus anderen Trainings fliessen nicht ein.</p>
+        ${trainings.length ? trainings.map((training) => `
+          <section class="panel">
+            <h3>${escapeHtml(training.name)}</h3>
+            <p class="help">${escapeHtml(dateLabel(training.training_date))}</p>
+            ${scoreboardRows(training.id)}
+          </section>`).join("") : `<p class="muted">Noch keine Trainings vorhanden.</p>`}
       </section>`;
   }
 
@@ -642,7 +658,6 @@
   }
 
   function renderTrainingValueEntry() {
-    if (!state.isAdmin) return "";
     const trainings = [...state.trainings].sort((a, b) => a.training_date.localeCompare(b.training_date));
     const records = state.hallOfFame;
     if (!trainings.length || !records.length) return "";
@@ -658,7 +673,7 @@
     return `
       <section class="panel">
         <h2>Trainingswerte eintragen</h2>
-        <p class="help">Nur Admins können Werte erfassen. Leere Felder lassen bestehende Einträge unverändert. Zeiten im Format MM:SS:Hundertstel eingeben, zum Beispiel 02:08:82.</p>
+        <p class="help">Alle dürfen Trainingswerte erfassen oder aktualisieren. Leere Felder lassen bestehende Einträge unverändert. Zeiten im Format MM:SS:Hundertstel eingeben, zum Beispiel 02:08:82.</p>
         <form id="entry-selection-form" class="form-grid">
           <label class="field"><span>Training</span>
             <select name="training_id">${trainings.map((training) => `
@@ -722,7 +737,7 @@
       const currentRank = value == null ? null : ++rank;
       return `<tr class="${currentRank != null && currentRank <= 4 ? "top-four" : ""}">
         <td>${currentRank == null ? "–" : `${currentRank}.`}</td>
-        <td>${escapeHtml(athlete.name)}</td>
+        <td><button class="history-link" type="button" data-action="show-value-history" data-athlete="${escapeHtml(athlete.id)}" aria-label="Trainingswerte von ${escapeHtml(athlete.name)} anzeigen">${escapeHtml(athlete.name)}</button></td>
         <td>${value == null ? "–" : `<strong>${escapeHtml(formatPerformanceValue(value, record))}</strong><small>Abweichung zum Rekord: ${escapeHtml(performanceDifference(record, value))}</small>`}</td>
       </tr>`;
     }).join("");
@@ -746,6 +761,40 @@
       </section>`;
   }
 
+  function renderTrainingValueHistory() {
+    const athlete = state.athletes.find((item) => item.id === state.performanceAthleteId);
+    const record = state.hallOfFame.find((item) => item.id === state.performanceDisciplineId)
+      || state.hallOfFame[0];
+    if (!athlete || !record) return "";
+    const { trainings, start, end } = performanceRange();
+    const selectedTrainings = trainings.slice(start, end + 1);
+    const trainingById = new Map(selectedTrainings.map((training) => [training.id, training]));
+    const history = state.trainingValues
+      .filter((item) => item.athlete_id === athlete.id
+        && item.discipline_id === record.id
+        && trainingById.has(item.training_id))
+      .map((item) => ({ training: trainingById.get(item.training_id), value: Number(item.value) }))
+      .sort((a, b) => a.training.training_date.localeCompare(b.training.training_date));
+    return `
+      <section id="athlete-value-history" class="panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">${escapeHtml(record.discipline)}</p><h2>Trainingsverlauf · ${escapeHtml(athlete.name)}</h2></div>
+          <button class="button-secondary small-button" type="button" data-action="close-value-history">Schliessen</button>
+        </div>
+        ${history.length ? `
+          <div class="performance-table-wrap">
+            <table class="performance-table">
+              <thead><tr><th>Training</th><th>Datum</th><th>Wert</th></tr></thead>
+              <tbody>${history.map(({ training, value }) => `<tr>
+                <td>${escapeHtml(training.name)}</td>
+                <td>${escapeHtml(dateLabel(training.training_date))}</td>
+                <td><strong>${escapeHtml(formatPerformanceValue(value, record))}</strong></td>
+              </tr>`).join("")}</tbody>
+            </table>
+          </div>` : `<p class="muted">Für ${escapeHtml(athlete.name)} gibt es in diesem Zeitraum noch keine Werte.</p>`}
+      </section>`;
+  }
+
   function renderPerformance() {
     const tab = state.performanceTab;
     app.innerHTML = `
@@ -761,7 +810,8 @@
       ${tab === "hof" ? renderHallOfFame() : `
         ${renderPerformanceFilters()}
         ${renderTrainingValueEntry()}
-        ${renderTrainingValueRanking()}`}`;
+        ${renderTrainingValueRanking()}
+        ${state.performanceAthleteId ? renderTrainingValueHistory() : ""}`}`;
   }
 
   function render() {
@@ -871,7 +921,7 @@
       throw new Error("Für eine ausgeglichene Runde fehlen Teams oder anwesende Sportler.");
     }
 
-    const points = new Map(attendanceIds.map((id) => [id, pointsForAthlete(id)]));
+    const points = new Map(attendanceIds.map((id) => [id, pointsForAthlete(id, trainingId)]));
     const averageVariance = (groups) => {
       const averages = groups.map((group) =>
         group.reduce((sum, athleteId) => sum + points.get(athleteId), 0) / group.length
@@ -953,6 +1003,14 @@
         render();
       } else if (action === "performance-tab") {
         state.performanceTab = button.dataset.tab === "values" ? "values" : "hof";
+        state.performanceAthleteId = null;
+        render();
+      } else if (action === "show-value-history") {
+        state.performanceAthleteId = button.dataset.athlete;
+        render();
+        app.querySelector("#athlete-value-history")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (action === "close-value-history") {
+        state.performanceAthleteId = null;
         render();
       } else if (action === "admin-tab") {
         state.adminTab = button.dataset.tab;
@@ -1033,9 +1091,10 @@
 
   app.addEventListener("submit", async (event) => {
     const form = event.target;
+    const formId = form.getAttribute("id");
     event.preventDefault();
     try {
-      if (form.id === "config-form") {
+      if (formId === "config-form") {
         const formData = new FormData(form);
         const nextConfig = {
           supabaseUrl: String(formData.get("supabaseUrl")).trim(),
@@ -1043,7 +1102,7 @@
         };
         localStorage.setItem("teamwahl-supabase-config", JSON.stringify(nextConfig));
         location.reload();
-      } else if (form.id === "login-form") {
+      } else if (formId === "login-form") {
         const formData = new FormData(form);
         must(await state.client.auth.signInWithPassword({
           email: String(formData.get("email")).trim(),
@@ -1053,7 +1112,8 @@
         if (!state.isAdmin) throw new Error("Dieses Konto ist nicht als Admin freigeschaltet.");
         state.route = "admin";
         render();
-      } else if (form.id === "athlete-form") {
+      } else if (formId === "athlete-form") {
+        if (!state.isAdmin) throw new Error("Nur freigeschaltete Admins dürfen Sportlerprofile ändern.");
         const formData = new FormData(form);
         const id = String(formData.get("id"));
         const athlete = {
@@ -1062,14 +1122,27 @@
           intelligence: Number(formData.get("intelligence")),
           effort: Number(formData.get("effort"))
         };
-        const query = id
-          ? state.client.from("athletes").update(athlete).eq("id", id)
-          : state.client.from("athletes").insert(athlete);
-        must(await query);
+        const saved = id
+          ? must(await state.client.from("athletes")
+            .update(athlete)
+            .eq("id", id)
+            .select("id, name, speed, intelligence, effort")
+            .maybeSingle())
+          : must(await state.client.from("athletes")
+            .insert(athlete)
+            .select("id, name, speed, intelligence, effort")
+            .single());
+        if (!saved) {
+          throw new Error("Das Profil wurde nicht aktualisiert. Prüfe die Admin-Berechtigung in Supabase.");
+        }
         state.editingAthleteId = null;
         await refresh();
+        const refreshed = state.athletes.find((item) => item.id === saved.id);
+        if (!refreshed || ["speed", "intelligence", "effort"].some((key) => Number(refreshed[key]) !== athlete[key])) {
+          throw new Error("Supabase hat die neuen Fähigkeiten nicht zurückgeliefert. Prüfe die Tabellenrechte und RLS-Policy für athletes.");
+        }
         showMessage("Sportlerprofil gespeichert.");
-      } else if (form.id === "training-form") {
+      } else if (formId === "training-form") {
         const formData = new FormData(form);
         const trainingDate = String(formData.get("training_date"));
         const [year, month, day] = trainingDate.split("-").map(Number);
@@ -1083,7 +1156,7 @@
         }));
         await refresh();
         showMessage("Training wurde angelegt.");
-      } else if (form.id === "attendance-form") {
+      } else if (formId === "attendance-form") {
         const athleteIds = [...form.querySelectorAll('input[name="athlete_ids"]:checked')].map((input) => input.value);
         must(await state.client.rpc("set_training_attendance", {
           p_training_id: state.trainingId,
@@ -1091,7 +1164,7 @@
         }));
         await refresh();
         showMessage("Anwesenheit wurde für dieses Training gespeichert.");
-      } else if (form.id === "leaders-form") {
+      } else if (formId === "leaders-form") {
         const leaderIds = [...form.querySelectorAll('input[name="leader_ids"]:checked')].map((input) => input.value);
         if (leaderIds.length < 2 || leaderIds.length > 4) {
           throw new Error("Wähle zwei bis vier Teamleader aus.");
@@ -1104,7 +1177,7 @@
         state.roundId = must(result);
         state.route = "round";
         await refresh();
-      } else if (form.id === "result-form") {
+      } else if (formId === "result-form") {
         const roundId = form.dataset.round;
         const formData = new FormData(form);
         const teams = teamsForRound(roundId);
@@ -1120,21 +1193,21 @@
         must(result);
         await refresh();
         showMessage("Resultat gespeichert und individuelle Sieg-Punkte gutgeschrieben.");
-      } else if (form.id === "performance-filter-form") {
+      } else if (formId === "performance-filter-form") {
         const formData = new FormData(form);
         const start = Number(formData.get("start_index"));
         const end = Number(formData.get("end_index"));
         state.performanceDisciplineId = String(formData.get("discipline_id"));
         state.performanceStartIndex = Math.min(start, end);
         state.performanceEndIndex = Math.max(start, end);
+        state.performanceAthleteId = null;
         render();
-      } else if (form.id === "entry-selection-form") {
+      } else if (formId === "entry-selection-form") {
         const formData = new FormData(form);
         state.entryTrainingId = String(formData.get("training_id"));
         state.entryDisciplineId = String(formData.get("discipline_id"));
         render();
-      } else if (form.id === "training-value-form") {
-        if (!state.isAdmin) throw new Error("Nur freigeschaltete Admins dürfen Trainingswerte erfassen.");
+      } else if (formId === "training-value-form") {
         const formData = new FormData(form);
         const trainingId = String(formData.get("training_id"));
         const disciplineId = String(formData.get("discipline_id"));
@@ -1152,7 +1225,7 @@
             athlete_id: athlete.id,
             discipline_id: disciplineId,
             value: parsePerformanceInput(raw, record),
-            updated_by: state.session.user.id,
+            updated_by: state.session?.user?.id ?? null,
             updated_at: new Date().toISOString()
           }));
         if (!values.length) throw new Error("Gib mindestens einen Trainingswert ein.");

@@ -4,7 +4,7 @@ Die Teamwahl ist als responsive Web-App/PWA für Android-Handys und Desktop-Brow
 
 ## Web-App einrichten und veröffentlichen
 
-1. Ein Supabase-Projekt erstellen und `supabase/schema.sql` vollständig im Supabase SQL Editor ausführen. Bei einer bestehenden Installation das aktualisierte Schema erneut ausführen, damit die Hall-of-Fame- und Trainingswerttabellen angelegt werden. Dabei werden 26 Aktivmitglieder, drei Profile „Mitturner 1–3“ und alle Mittwoch-/Freitagstrainings im Dezember 2026 (einschließlich 25. Dezember) angelegt. Neue Profile starten mit neutralen Fähigkeitswerten von 50; ein Admin kann diese ändern.
+1. Ein Supabase-Projekt erstellen und `supabase/schema.sql` vollständig im Supabase SQL Editor ausführen. Bei einer bestehenden Installation das aktualisierte Schema erneut ausführen, damit Tabellen, RLS-Regeln und Funktionsrechte aktualisiert werden. Dabei werden 26 Aktivmitglieder, drei Profile „Mitturner 1–3“ und alle Mittwoch-/Freitagstrainings im Dezember 2026 (einschließlich 25. Dezember) angelegt. Neue Profile starten mit neutralen Fähigkeitswerten von 50; ein Admin kann diese ändern.
 2. In `web/config.js` die Projektwerte eintragen:
 
    ```js
@@ -31,14 +31,15 @@ Die Teamwahl ist als responsive Web-App/PWA für Android-Handys und Desktop-Brow
 
 ## Funktionen der Web-App
 
-- **Admin:** Kader und Fähigkeitswerte pflegen, einzelne Trainings anlegen, Anwesenheit pro Training setzen, Teamleader wählen und Spielergebnisse erfassen.
-- **Sportler:** Trainings und Teams öffnen, den Snake-Draft verfolgen und das individuelle Punktekonto ansehen. Die Auswahlkarten zeigen vor dem Pick nur Werte; zusätzlich ist – wie gewünscht – eine Namensliste der noch freien Spieler sichtbar. Der Name eines gewählten Spielers erscheint sofort im Team.
+- **Admin:** Kader und Fähigkeitswerte pflegen, einzelne Trainings anlegen, Anwesenheit pro Training setzen, Teamleader aus den anwesenden Sportlern wählen, Spieler auswählen und Spielergebnisse erfassen.
+- **Sportler:** Trainings und Teams öffnen, den Snake-Draft verfolgen und die Punkte des jeweiligen Trainings ansehen. Die Auswahlkarten zeigen vor dem Pick nur Werte; zusätzlich ist – wie gewünscht – eine Namensliste der noch freien Spieler sichtbar. Der Name eines gewählten Spielers erscheint sofort im Team.
 - **Hall of Fame:** Zeigt die elf Bestmarken der Vereinswebsite, sortiert nach längster Legacy. Da dort nur das Anlassjahr, nicht der genaue Wettkampftag angegeben ist, wird die Legacy in ganzen Jahren ab diesem Jahr berechnet.
-- **Trainingswerte:** Admins können pro Training, Disziplin und Sportler Werte eintragen. Alle Sportler sehen die Bestwerte im gewählten Trainingszeitraum, den Hall-of-Fame-Rekord und die prozentuale Abweichung. Zeiten werden für den Vergleich numerisch verarbeitet; Eingaben wie `02:08:82` stehen für Minuten, Sekunden und Hundertstel. Die ersten vier Rangplätze sind farblich hervorgehoben.
+- **Trainingswerte:** Jeder kann pro Training, Disziplin und Sportler Werte eintragen oder aktualisieren. Alle sehen die Bestwerte im gewählten Trainingszeitraum, den Hall-of-Fame-Rekord und die prozentuale Abweichung. Ein Klick auf einen Namen in der Bestenliste zeigt die Trainings, Daten und Werte dieser Person im gewählten Zeitraum. Zeiten werden für den Vergleich numerisch verarbeitet; Eingaben wie `02:08:82` stehen für Minuten, Sekunden und Hundertstel. Die ersten vier Rangplätze sind farblich hervorgehoben.
 - Bei 2–4 Teamleadern läuft die Auswahl im Snake-Muster, z. B. A–B–C–C–B–A.
-- Ergebnisse werden je Team erfasst. Jeder Spieler des Siegerteams erhält **3 Punkte**, bei einem Gleichstand **1 Punkt**, bei einer Niederlage **0 Punkte**.
+- Ergebnisse werden je Team erfasst. Jeder Spieler des Siegerteams erhält **3 Punkte**, bei einem Gleichstand **1 Punkt**, bei einer Niederlage **0 Punkte**. Das Punktekonto und die Teambalance berücksichtigen ausschliesslich Resultate aus demselben Training; Punkte werden nicht zwischen Trainings übertragen.
+- Pro Teamrunde können mehrere Spiele mit denselben Teams erfasst werden. Erst wenn der Admin eine neue Runde anfordert, werden die Teams neu gemischt.
 - Nach einem gespeicherten Ergebnis kann der Admin eine neue Runde anfordern. Die zufällige Verteilung versucht, die durchschnittlichen individuellen Sieg-Punkte der Teams auszugleichen.
-- Supabase Row Level Security beschränkt Änderungen an Kader, Anwesenheit, Teams, Resultaten und Trainingswerten auf freigeschaltete Admin-Konten. Hall-of-Fame- und Trainingswerte sind für alle lesbar.
+- Supabase Row Level Security beschränkt Änderungen an Kader, Fähigkeiten, Trainingsdaten, Anwesenheit, Teams, Draft und Resultaten auf freigeschaltete Admin-Konten. Alle können Trainingswerte anlegen und aktualisieren; deren Löschen sowie alle übrigen Verwaltungsaktionen bleiben dem Admin vorbehalten. Hall-of-Fame- und Trainingswerte sowie Bestenlisten sind öffentlich lesbar.
 - Farben und Vereinslogo der Web-App orientieren sich an der Homepage des TV Güttingen.
 
 Die Mitgliederprofile wurden von [tvguettingen.ch/turnverein.html](https://www.tvguettingen.ch/turnverein.html) übernommen. Fähigkeitswerte sind keine Angaben der Website und müssen vom Admin angepasst werden.

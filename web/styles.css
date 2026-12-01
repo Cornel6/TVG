@@ -295,6 +295,17 @@ p { line-height: 1.5; }
 .value-entry-row input { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #bdcbd5; border-radius: 8px; }
 .legacy { color: var(--green); font-weight: 750; white-space: nowrap; }
 .performance-tabs { margin-top: 16px; }
+.history-link {
+  padding: 0;
+  border: 0;
+  color: var(--green);
+  background: transparent;
+  font-weight: 750;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.history-link:focus-visible { outline: 2px solid var(--green-2); outline-offset: 3px; }
 
 @media (max-width: 540px) {
   .topbar { min-height: 62px; padding: 10px 16px; flex-wrap: wrap; }

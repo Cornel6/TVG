@@ -66,10 +66,11 @@ create table if not exists public.picks (
 
 create table if not exists public.matches (
     id uuid primary key default gen_random_uuid(),
-    round_id uuid not null unique references public.rounds(id) on delete cascade,
+    round_id uuid not null references public.rounds(id) on delete cascade,
     game_name text not null,
     played_at timestamptz not null default now()
 );
+alter table public.matches drop constraint if exists matches_round_id_key;
 
 create table if not exists public.match_results (
     match_id uuid not null references public.matches(id) on delete cascade,
@@ -147,6 +148,7 @@ grant select on public.admins to authenticated;
 grant insert, update, delete on public.athletes, public.trainings, public.attendance,
     public.rounds, public.teams, public.team_members, public.matches, public.match_results
     to authenticated;
+grant insert, update on public.training_values to anon, authenticated;
 grant insert, update, delete on public.training_values to authenticated;
 
 drop policy if exists "Public can read athletes" on public.athletes;
@@ -223,6 +225,15 @@ create policy "Public can read hall of fame records" on public.hall_of_fame_reco
 drop policy if exists "Public can read training values" on public.training_values;
 create policy "Public can read training values" on public.training_values
     for select to anon, authenticated using (true);
+drop policy if exists "Public can insert training values" on public.training_values;
+create policy "Public can insert training values" on public.training_values
+    for insert to anon, authenticated
+    with check (updated_by is null or updated_by = auth.uid());
+drop policy if exists "Public can update training values" on public.training_values;
+create policy "Public can update training values" on public.training_values
+    for update to anon, authenticated
+    using (true)
+    with check (updated_by is null or updated_by = auth.uid());
 drop policy if exists "Admins manage training values" on public.training_values;
 create policy "Admins manage training values" on public.training_values
     for all to authenticated using (public.is_admin()) with check (public.is_admin());
@@ -350,6 +361,10 @@ declare
     v_present_count integer;
     v_member_count integer;
 begin
+    if not public.is_admin() then
+        raise exception 'Nur der Admin darf Spieler auswählen.';
+    end if;
+
     select training_id into v_training_id
     from public.rounds
     where id = p_round_id and status = 'draft' and mode = 'draft';
@@ -516,11 +531,8 @@ begin
     if nullif(trim(p_game_name), '') is null then
         raise exception 'Gib die Sportart oder den Spielnamen ein.';
     end if;
-    if not exists (select 1 from public.rounds where id = p_round_id and status = 'complete') then
+    if not exists (select 1 from public.rounds where id = p_round_id and status in ('complete', 'played')) then
         raise exception 'Die Teamauswahl muss abgeschlossen sein, bevor Ergebnisse erfasst werden.';
-    end if;
-    if exists (select 1 from public.matches where round_id = p_round_id) then
-        raise exception 'Für diese Runde wurde bereits ein Ergebnis gespeichert.';
     end if;
 
     select count(*) into v_team_count from public.teams where round_id = p_round_id;
@@ -571,11 +583,12 @@ $$;
 revoke all on function public.set_training_attendance(uuid, uuid[]) from public;
 revoke all on function public.start_draft(uuid, uuid[]) from public;
 revoke all on function public.pick_player(uuid, uuid, uuid) from public;
+revoke all on function public.pick_player(uuid, uuid, uuid) from anon;
 revoke all on function public.create_balanced_round(uuid, jsonb) from public;
 revoke all on function public.record_match_result(uuid, text, jsonb) from public;
 grant execute on function public.set_training_attendance(uuid, uuid[]) to authenticated;
 grant execute on function public.start_draft(uuid, uuid[]) to authenticated;
-grant execute on function public.pick_player(uuid, uuid, uuid) to anon, authenticated;
+grant execute on function public.pick_player(uuid, uuid, uuid) to authenticated;
 grant execute on function public.create_balanced_round(uuid, jsonb) to authenticated;
 grant execute on function public.record_match_result(uuid, text, jsonb) to authenticated;
 
